@@ -396,20 +396,21 @@ def test_file_result_status_branches(tk_root, tmp_path):
     ]
     for index, (status, detail, expected_label, expected_details) in enumerate(cases):
         source = tmp_path / f"file{index}.pdf"
+        output_path = tmp_path / f"file{index}_unlocked.pdf"
         iid = str(source.resolve())
         window.tree.insert("", "end", iid=iid, values=(source.name, "", ""))
         window._on_file_result(
             FileResult(
                 source=Path(iid),
                 status=status,
-                output=Path("/tmp/out.pdf") if status == STATUS_UNLOCKED else None,
+                output=output_path if status == STATUS_UNLOCKED else None,
                 detail=detail,
             )
         )
         row = [item for item in rows(window) if item[0] == source.name][0]
         assert row[1] == expected_label, status
         if status == STATUS_UNLOCKED:
-            assert row[2] == tr("details.output", output="/tmp/out.pdf")
+            assert row[2] == tr("details.output", output=str(output_path))
         else:
             assert row[2] == expected_details
     window.close()
