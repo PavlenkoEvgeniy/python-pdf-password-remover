@@ -2,8 +2,8 @@
 
 ## Purpose
 
-Provides the Tkinter desktop window for adding PDF files in bulk, entering
-passwords on demand, choosing an output folder, and running the unlock pipeline.
+Provides the Tkinter desktop window for adding PDF files in bulk, choosing an
+output folder, and running the password-removal pipeline without any password input.
 
 ## ADDED Requirements
 
@@ -13,23 +13,20 @@ background batch with a per-file status and a summary at the end.
 
 #### Scenario: Add files and run
 - **WHEN** the user adds PDF files and starts the batch
-- **THEN** each file receives a status and the summary reports processed, unlocked, clean, and error counts
+- **THEN** each file receives a status and the summary reports processed, unlocked, clean, password-protected, and error counts
 
 #### Scenario: Add a folder
 - **WHEN** the user adds a folder
 - **THEN** its `.pdf` files are added without recursing into subfolders
 
-### Requirement: Password prompt on demand
-When a file requires a user password, the window SHALL prompt for it during the
-batch, SHALL keep it in memory only, and SHALL skip the file if the prompt is cancelled or left empty.
+### Requirement: No password prompt
+The window SHALL NOT show any password prompt or accept password input during a
+batch; owner-password-only files are unlocked directly and user-password files are
+marked as password protected.
 
-#### Scenario: Password requested for a locked file
-- **WHEN** a queued PDF requires a user password and the user enters the correct password
-- **THEN** the file is unlocked and no password is saved anywhere
-
-#### Scenario: Prompt cancelled
-- **WHEN** the user cancels the password prompt for a file
-- **THEN** that file is marked as skipped and the batch continues with the remaining files
+#### Scenario: Locked file shown without prompting
+- **WHEN** a queued PDF requires a user password to open
+- **THEN** the window marks it as password protected without asking for input and the batch continues
 
 ### Requirement: Output folder selection
 The window SHALL default the output folder to `processed_pdf` on the Desktop
@@ -57,12 +54,12 @@ The window SHALL provide an About dialog with version information and SHALL stor
 only non-secret preferences in a versioned settings file.
 
 #### Scenario: Stored settings contain no passwords
-- **WHEN** settings are written after a batch that used passwords
+- **WHEN** settings are written after a batch
 - **THEN** the settings file contains only language, update-check, and output-folder fields
 
 ### Requirement: Worker threads never touch the interface
-Background workers SHALL deliver results and password requests to the main thread
-through a queue so the interface stays responsive.
+Background workers SHALL deliver results to the main thread through a queue so the
+interface stays responsive.
 
 #### Scenario: Batch stays responsive
 - **WHEN** a large batch is running

@@ -9,23 +9,19 @@ import tkinter as tk
 from dataclasses import replace
 from pathlib import Path
 from tkinter import filedialog, ttk
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple
+from typing import Any, Callable, List, Optional, Tuple
 
 from . import __version__, dnd
 from .config import config
-from .dialogs import AboutDialog, MessageDialog, PasswordDialog, UpdateDialog
+from .dialogs import AboutDialog, MessageDialog, UpdateDialog
 from .i18n import LANGUAGE_NAMES, detect_system_language, set_language, tr
 from .icon import load_window_icon
 from .pdf import (
-    INSPECT_PASSWORD_REQUIRED,
     STATUS_CLEAN,
     STATUS_ERROR,
-    STATUS_INVALID_PASSWORD,
-    STATUS_PASSWORD_REQUIRED,
-    STATUS_SKIPPED,
+    STATUS_LOCKED,
     STATUS_UNLOCKED,
     FileResult,
-    inspect_file,
     output_name_for,
     unlock_file,
 )
@@ -46,14 +42,12 @@ class MainWindow:
         settings_store: SettingsStore,
         *,
         processor: Callable[..., FileResult] = unlock_file,
-        inspector: Callable[[Path], str] = inspect_file,
         update_checker: Callable[[], Optional[UpdateInfo]] = check_for_update,
         schedule_startup_check: bool = True,
     ) -> None:
         self.root = root
         self._settings_store = settings_store
         self._processor = processor
-        self._inspector = inspector
         self._update_checker = update_checker
 
         self._settings = settings_store.load()
@@ -69,12 +63,10 @@ class MainWindow:
         self._about_dialog: Optional[AboutDialog] = None
         self._update_dialog: Optional[UpdateDialog] = None
         self._message_dialog: Optional[MessageDialog] = None
-        self._password_dialog: Optional[PasswordDialog] = None
-        self._run_passwords: Dict[str, str] = {}
         self._batch_processed = 0
         self._batch_unlocked = 0
         self._batch_clean = 0
-        self._batch_skipped = 0
+        self._batch_locked = 0
         self._batch_errors = 0
 
         self.root.title(f"{tr('app.title')} {__version__}")
@@ -209,7 +201,7 @@ class MainWindow:
         self.tree.tag_configure("queued", foreground="#475569")
         self.tree.tag_configure("unlocked", foreground="#15803d")
         self.tree.tag_configure("clean", foreground="#b45309")
-        self.tree.tag_configure("skipped", foreground="#b45309")
+        self.tree.tag_configure("locked", foreground="#b45309")
         self.tree.tag_configure("error", foreground="#b3261e")
         self.tree.grid(row=0, column=0, sticky="nsew")
 
@@ -453,41 +445,6 @@ class MainWindow:
     def _on_toggle_check_updates(self) -> None:
         self._save_settings(self._snapshot_settings())
 
-    # --- Password prompt ---
-
-    def _ask_password(self, path: Path) -> Optional[str]:
-        """Ask for one file's password; the value is kept in memory only."""
-        dialog = PasswordDialog(self.root, path.name)
-        self._password_dialog = dialog
-        try:
-            return dialog.ask()
-        finally:
-            self._password_dialog = None
-
-    def _collect_passwords(self, items: List[str]) -> Tuple[Dict[str, str], Set[str]]:
-        """Inspect files and prompt for passwords where needed.
-
-        Returns a run-local password map and the set of files the user skipped.
-        The map is dropped when the batch finishes.
-        """
-        passwords: Dict[str, str] = {}
-        skipped: Set[str] = set()
-        for iid in items:
-            try:
-                state = self._inspector(Path(iid))
-            except Exception as exc:
-                # Let the worker report the file error uniformly.
-                logger.info("Inspection failed for %s: %s", iid, exc)
-                continue
-            if state != INSPECT_PASSWORD_REQUIRED:
-                continue
-            password = self._ask_password(Path(iid))
-            if password:
-                passwords[iid] = password
-            else:
-                skipped.add(iid)
-        return passwords, skipped
-
     # --- Processing ---
 
     def process_files(self) -> None:
@@ -515,14 +472,11 @@ class MainWindow:
             )
             return
 
-        passwords, skipped = self._collect_passwords(items)
-
         self._processing_running = True
-        self._run_passwords = passwords
         self._batch_processed = 0
         self._batch_unlocked = 0
         self._batch_clean = 0
-        self._batch_skipped = 0
+        self._batch_locked = 0
         self._batch_errors = 0
         self._set_controls_enabled(False)
         self.progress_bar.configure(maximum=len(items), value=0)
@@ -530,38 +484,22 @@ class MainWindow:
             self._set_row(iid, tr("state.queued"), "", "queued")
         threading.Thread(
             target=self._processing_worker,
-            args=(items, passwords, skipped, output_dir),
+            args=(items, output_dir),
             daemon=True,
         ).start()
 
     def _processing_worker(
         self,
         items: List[str],
-        passwords: Dict[str, str],
-        skipped: Set[str],
         output_dir: Path,
     ) -> None:
         total = len(items)
         for index, iid in enumerate(items, start=1):
             source = Path(iid)
             self._events.put(("progress", index, total, source.name))
-            if iid in skipped:
-                self._events.put(
-                    (
-                        "result",
-                        FileResult(
-                            source=source,
-                            status=STATUS_SKIPPED,
-                            detail="password_required",
-                        ),
-                    )
-                )
-                continue
             destination = output_dir / output_name_for(source)
             try:
-                result = self._processor(
-                    source, destination, password=passwords.get(iid)
-                )
+                result = self._processor(source, destination)
             except Exception as exc:
                 logger.info("Processing failed for %s: %s", source, exc)
                 result = FileResult(
@@ -616,20 +554,16 @@ class MainWindow:
             self._batch_clean += 1
             self._set_row(iid, tr("state.clean"), tr("details.clean"), "clean")
             return
-        if result.status in (STATUS_SKIPPED, STATUS_PASSWORD_REQUIRED):
-            self._batch_skipped += 1
-            self._set_row(iid, tr("state.skipped"), tr("details.skipped"), "skipped")
+        if result.status == STATUS_LOCKED:
+            self._batch_locked += 1
+            self._set_row(iid, tr("state.locked"), tr("details.locked"), "locked")
             return
         self._batch_errors += 1
-        if result.status == STATUS_INVALID_PASSWORD:
-            message = tr("details.invalid_password")
-        else:
-            message = result.detail or tr("state.error")
+        message = result.detail or tr("state.error")
         self._set_row(iid, tr("state.error"), message, "error")
 
     def _on_batch_done(self) -> None:
         self._processing_running = False
-        self._run_passwords = {}
         self._set_controls_enabled(True)
         self.progress_bar.configure(value=self._batch_processed)
         self.status_var.set(
@@ -638,7 +572,7 @@ class MainWindow:
                 processed=self._batch_processed,
                 unlocked=self._batch_unlocked,
                 clean=self._batch_clean,
-                skipped=self._batch_skipped,
+                locked=self._batch_locked,
                 errors=self._batch_errors,
             )
         )

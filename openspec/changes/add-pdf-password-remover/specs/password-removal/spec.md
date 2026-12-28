@@ -2,34 +2,37 @@
 
 ## Purpose
 
-Removes encryption from PDF files using a user-supplied or empty password and
-writes an unencrypted copy of the same document without storing the password.
+Removes encryption from PDF files that open without a password and writes an
+unencrypted copy of the same document without asking for, guessing, or storing a
+password.
 
 ## ADDED Requirements
 
-### Requirement: Unlock a user-password PDF with a supplied password
-The system SHALL decrypt an encrypted PDF that requires a user password when the
-correct password is supplied, and SHALL write an unencrypted copy of the document.
-
-#### Scenario: Correct password unlocks the file
-- **WHEN** the user supplies the correct password for an encrypted PDF
-- **THEN** the system writes an unencrypted copy whose pages and text match the original
-
-#### Scenario: Missing password is reported, not guessed
-- **WHEN** an encrypted PDF requires a user password and no password is supplied
-- **THEN** the system reports that a password is required and writes no output file
-
-#### Scenario: Wrong password is rejected
-- **WHEN** the supplied password does not open the encrypted PDF
-- **THEN** the system reports an invalid password for that file and writes no output file
-
-### Requirement: Unlock owner-password-only PDFs without a password
-The system SHALL remove encryption from a PDF that opens with an empty password but
-carries owner-password restrictions, without asking the user for a password.
+### Requirement: Unlock owner-password-only PDFs without any password
+The system SHALL decrypt an encrypted PDF that opens with an empty password
+(owner-password permissions restrictions) and SHALL write an unencrypted copy of
+the document without requesting a password.
 
 #### Scenario: Restrictions-only PDF unlocks automatically
 - **WHEN** a PDF opens with an empty password and disallows printing or editing
-- **THEN** the system writes an unencrypted copy without asking for a password
+- **THEN** the system writes an unencrypted copy whose pages and content match the original
+
+### Requirement: Never request or store a password
+The system SHALL NOT ask the user for a password, SHALL NOT accept or store one,
+and SHALL keep no password state in settings, logs, or output files.
+
+#### Scenario: Unlock runs without any password input
+- **WHEN** the user starts a batch containing an owner-password-only PDF
+- **THEN** the file is unlocked without any password prompt or password argument
+
+### Requirement: Report user-password PDFs as locked
+The system SHALL detect an encrypted PDF that requires a user password to open and
+SHALL report it as password protected without creating an output file, because its
+content cannot be decrypted without that password.
+
+#### Scenario: Open-password PDF is not decrypted
+- **WHEN** a PDF requires a password to open
+- **THEN** the system reports it as password protected and writes no output file
 
 ### Requirement: Report unencrypted PDFs as clean
 The system SHALL detect a PDF that is not encrypted and SHALL NOT create a copy for it.
@@ -50,25 +53,17 @@ folder, SHALL replace an existing result atomically, and SHALL NOT modify the or
 - **WHEN** an unlocked result with the same name already exists
 - **THEN** it is replaced by the new result without leaving a partial file on failure
 
-### Requirement: Password is never stored or logged
-The system SHALL keep a supplied password only in memory for the duration of the
-unlock operation and SHALL NOT write it to settings, logs, output files, or history.
-
-#### Scenario: No password persistence
-- **WHEN** a file is unlocked with a supplied password and the application exits
-- **THEN** no settings file, log entry, or output file contains that password
-
-### Requirement: Password guessing is out of scope
-The system SHALL NOT attempt to crack or brute-force passwords; it SHALL only try
-the empty password and the one password supplied for the file.
+### Requirement: Password guessing and cracking are out of scope
+The system SHALL NOT attempt to guess, brute-force, or recover passwords; it SHALL
+only use the empty password path and SHALL NOT try candidate passwords.
 
 #### Scenario: No brute-force attempts
-- **WHEN** a wrong password is supplied for an encrypted PDF
-- **THEN** the system fails immediately without trying other candidate passwords
+- **WHEN** a PDF requires a user password to open
+- **THEN** the system fails immediately with the locked status without trying candidate passwords
 
 ### Requirement: Unreadable or unsupported input is an error
 The system SHALL report a per-file error for corrupted, non-PDF, or unsupported
-encrypted inputs and SHALL NOT crash or write partial output.
+inputs and SHALL NOT crash or write partial output.
 
 #### Scenario: Corrupted PDF is reported
 - **WHEN** the input file is not a valid PDF

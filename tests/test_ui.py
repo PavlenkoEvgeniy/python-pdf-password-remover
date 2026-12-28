@@ -12,16 +12,11 @@ from pdf_unlocker.config import config
 from pdf_unlocker.dialogs import UpdateDialog
 from pdf_unlocker.i18n import tr
 from pdf_unlocker.pdf import (
-    INSPECT_CLEAN,
-    INSPECT_PASSWORD_REQUIRED,
     STATUS_CLEAN,
     STATUS_ERROR,
-    STATUS_INVALID_PASSWORD,
-    STATUS_PASSWORD_REQUIRED,
-    STATUS_SKIPPED,
+    STATUS_LOCKED,
     STATUS_UNLOCKED,
     FileResult,
-    inspect_file,
     unlock_file,
 )
 from pdf_unlocker.settings_store import Settings
@@ -49,19 +44,6 @@ class MemorySettingsStore:
         self.settings = settings
 
 
-class FakeInspector:
-    def __init__(self, states=None, error=None):
-        self.states = states or {}
-        self.error = error
-        self.calls = []
-
-    def __call__(self, path):
-        self.calls.append(path)
-        if self.error is not None:
-            raise self.error
-        return self.states.get(str(path.resolve()), INSPECT_CLEAN)
-
-
 class FakeProcessor:
     def __init__(self, result=None, error=None, gate=None):
         self.result = result
@@ -69,8 +51,8 @@ class FakeProcessor:
         self.gate = gate
         self.calls = []
 
-    def __call__(self, source, destination, password=None):
-        self.calls.append((source, destination, password))
+    def __call__(self, source, destination):
+        self.calls.append((source, destination))
         if self.gate is not None:
             self.gate.wait(2)
         if self.error is not None:
@@ -102,7 +84,6 @@ def make_window(
     settings=None,
     store=None,
     processor=None,
-    inspector=None,
     checker=None,
     schedule_startup_check=False,
 ):
@@ -110,7 +91,6 @@ def make_window(
         root,
         store or MemorySettingsStore(settings),
         processor=processor or FakeProcessor(),
-        inspector=inspector or FakeInspector(),
         update_checker=checker or FakeChecker(),
         schedule_startup_check=schedule_startup_check,
     )
@@ -144,7 +124,6 @@ def test_initial_layout_and_defaults(tk_root):
     assert window.tree.heading("status")["text"] == tr("column.status")
     assert window.tree.heading("details")["text"] == tr("column.details")
     assert window.process_button.cget("text") == "Remove Passwords"
-    assert window._run_passwords == {}
     tk_root.update_idletasks()
     window.close()
 
@@ -311,10 +290,7 @@ def test_settings_persistence_never_stores_passwords(tk_root, tmp_path):
     window._on_toggle_check_updates()
     assert store.saved[-1].output_dir is None
 
-    window._run_passwords = {"/tmp/secret.pdf": USER_PASSWORD}
-    window._on_toggle_check_updates()
     saved_text = repr(store.saved[-1])
-    assert USER_PASSWORD not in saved_text
     assert "password" not in saved_text.lower()
 
     window._settings_store = MemorySettingsStore(save_error=OSError("read-only"))
@@ -330,25 +306,18 @@ def test_process_empty_list(tk_root):
 
 
 def test_process_batch_with_real_processor(tk_root, tmp_path):
-    secret = make_pdf(
-        tmp_path / "secret.pdf", user_password=USER_PASSWORD, owner_password="own"
+    locked = make_pdf(
+        tmp_path / "locked.pdf", user_password=USER_PASSWORD, owner_password="own"
     )
-    owner = make_pdf(tmp_path / "owner.pdf", owner_password="owner-secret")
+    restricted = make_pdf(tmp_path / "restricted.pdf", owner_password="owner-secret")
     clean = make_pdf(tmp_path / "clean.pdf")
     broken = tmp_path / "broken.pdf"
     broken.write_bytes(b"not a pdf")
 
-    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
-    prompts = []
-
-    def ask(path):
-        prompts.append(path.name)
-        return USER_PASSWORD
-
-    window._ask_password = ask
+    window = make_window(tk_root, processor=unlock_file)
     output_dir = tmp_path / "out"
     window.output_dir_var.set(str(output_dir))
-    window.add_files([secret, owner, clean, broken])
+    window.add_files([locked, restricted, clean, broken])
     window.process_files()
     assert window._processing_running
     assert window.process_button.instate(["disabled"])
@@ -360,10 +329,10 @@ def test_process_batch_with_real_processor(tk_root, tmp_path):
     assert pump(tk_root, lambda: not window._processing_running)
 
     result_rows = {row[0]: row for row in rows(window)}
-    assert prompts == ["secret.pdf"]
-    assert result_rows["secret.pdf"][1] == tr("state.unlocked")
-    assert "secret_unlocked.pdf" in result_rows["secret.pdf"][2]
-    assert result_rows["owner.pdf"][1] == tr("state.unlocked")
+    assert result_rows["locked.pdf"][1] == tr("state.locked")
+    assert result_rows["locked.pdf"][2] == tr("details.locked")
+    assert result_rows["restricted.pdf"][1] == tr("state.unlocked")
+    assert "restricted_unlocked.pdf" in result_rows["restricted.pdf"][2]
     assert result_rows["clean.pdf"][1] == tr("state.clean")
     assert result_rows["clean.pdf"][2] == tr("details.clean")
     assert result_rows["broken.pdf"][1] == tr("state.error")
@@ -371,113 +340,18 @@ def test_process_batch_with_real_processor(tk_root, tmp_path):
     assert window.status_var.get() == tr(
         "status.processing_done",
         processed=4,
-        unlocked=2,
+        unlocked=1,
         clean=1,
-        skipped=0,
+        locked=1,
         errors=1,
     )
     assert window.progress_bar["value"] == 4
     assert window.process_button.instate(["!disabled"])
-    assert window._run_passwords == {}
-    assert (output_dir / "secret_unlocked.pdf").exists()
-    assert (output_dir / "owner_unlocked.pdf").exists()
+    assert (output_dir / "restricted_unlocked.pdf").exists()
+    assert not (output_dir / "locked_unlocked.pdf").exists()
     assert not (output_dir / "clean_unlocked.pdf").exists()
-    with pikepdf.open(str(output_dir / "secret_unlocked.pdf")) as pdf:
+    with pikepdf.open(str(output_dir / "restricted_unlocked.pdf")) as pdf:
         assert not pdf.is_encrypted
-    window.close()
-
-
-def test_process_cancelled_password_skips_file(tk_root, tmp_path):
-    secret = make_pdf(
-        tmp_path / "secret.pdf", user_password=USER_PASSWORD, owner_password="own"
-    )
-    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
-    asked = []
-    window._ask_password = lambda path: asked.append(path.name) or None
-    output_dir = tmp_path / "out"
-    window.output_dir_var.set(str(output_dir))
-    window.add_files([secret])
-    window.process_files()
-    assert pump(tk_root, lambda: not window._processing_running)
-
-    assert asked == ["secret.pdf"]
-    row = rows(window)[0]
-    assert row[1] == tr("state.skipped")
-    assert row[2] == tr("details.skipped")
-    assert window.status_var.get() == tr(
-        "status.processing_done",
-        processed=1,
-        unlocked=0,
-        clean=0,
-        skipped=1,
-        errors=0,
-    )
-    assert not (output_dir / "secret_unlocked.pdf").exists()
-    window.close()
-
-
-def test_process_wrong_password_reports_invalid(tk_root, tmp_path):
-    secret = make_pdf(
-        tmp_path / "secret.pdf", user_password=USER_PASSWORD, owner_password="own"
-    )
-    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
-    window._ask_password = lambda path: "wrong guess"
-    window.output_dir_var.set(str(tmp_path / "out"))
-    window.add_files([secret])
-    window.process_files()
-    assert pump(tk_root, lambda: not window._processing_running)
-
-    row = rows(window)[0]
-    assert row[1] == tr("state.error")
-    assert row[2] == tr("details.invalid_password")
-    assert window._batch_errors == 1
-    assert window._run_passwords == {}
-    window.close()
-
-
-def test_collect_passwords_handles_inspection_errors_and_empty_password(
-    tk_root, tmp_path
-):
-    first = make_pdf(tmp_path / "first.pdf")
-    second = make_pdf(tmp_path / "second.pdf")
-    third = make_pdf(tmp_path / "third.pdf")
-    state = {
-        str(first.resolve()): INSPECT_PASSWORD_REQUIRED,
-        str(second.resolve()): INSPECT_PASSWORD_REQUIRED,
-        str(third.resolve()): "broken_state",
-    }
-
-    class Inspector:
-        def __call__(self, path):
-            if path == third.resolve():
-                raise ValueError("corrupt")
-            return state.get(str(path.resolve()), INSPECT_CLEAN)
-
-    window = make_window(tk_root, inspector=Inspector())
-    answers = iter(["first-pass", ""])
-    window._ask_password = lambda path: next(answers)
-    passwords, skipped = window._collect_passwords(
-        [str(first.resolve()), str(second.resolve()), str(third.resolve())]
-    )
-    assert passwords == {str(first.resolve()): "first-pass"}
-    assert skipped == {str(second.resolve())}
-    window.close()
-
-
-def test_ask_password_uses_password_dialog(tk_root, tmp_path, monkeypatch):
-    window = make_window(tk_root)
-
-    class FakeDialog:
-        def __init__(self, parent, filename):
-            self.parent = parent
-            self.filename = filename
-
-        def ask(self):
-            return "typed"
-
-    monkeypatch.setattr(mw, "PasswordDialog", FakeDialog)
-    assert window._ask_password(tmp_path / "locked.pdf") == "typed"
-    assert window._password_dialog is None
     window.close()
 
 
@@ -499,9 +373,8 @@ def test_process_progress_and_worker_exception(tk_root, tmp_path):
     assert pump(tk_root, lambda: not window._processing_running)
     assert rows(window)[0][1] == tr("state.error")
     assert processor.calls[0][1] == tmp_path / "out" / "a_unlocked.pdf"
-    assert processor.calls[0][2] is None
 
-    def worker_exception(source, destination, password=None):
+    def worker_exception(source, destination):
         raise RuntimeError()
 
     window._processor = worker_exception
@@ -515,15 +388,13 @@ def test_process_progress_and_worker_exception(tk_root, tmp_path):
 def test_file_result_status_branches(tk_root, tmp_path):
     window = make_window(tk_root)
     cases = [
-        (STATUS_UNLOCKED, "", tr("state.unlocked"), True),
-        (STATUS_CLEAN, "", tr("state.clean"), False),
-        (STATUS_SKIPPED, "", tr("state.skipped"), False),
-        (STATUS_PASSWORD_REQUIRED, "", tr("state.skipped"), False),
-        (STATUS_INVALID_PASSWORD, "", tr("state.error"), False),
-        (STATUS_ERROR, "disk full", tr("state.error"), False),
-        ("unknown", "", tr("state.error"), False),
+        (STATUS_UNLOCKED, "", tr("state.unlocked"), tr("details.output")),
+        (STATUS_CLEAN, "", tr("state.clean"), tr("details.clean")),
+        (STATUS_LOCKED, "", tr("state.locked"), tr("details.locked")),
+        (STATUS_ERROR, "disk full", tr("state.error"), "disk full"),
+        ("unknown", "", tr("state.error"), tr("state.error")),
     ]
-    for index, (status, detail, expected_label, expect_output) in enumerate(cases):
+    for index, (status, detail, expected_label, expected_details) in enumerate(cases):
         source = tmp_path / f"file{index}.pdf"
         iid = str(source.resolve())
         window.tree.insert("", "end", iid=iid, values=(source.name, "", ""))
@@ -531,18 +402,16 @@ def test_file_result_status_branches(tk_root, tmp_path):
             FileResult(
                 source=Path(iid),
                 status=status,
-                output=Path("/tmp/out.pdf") if expect_output else None,
+                output=Path("/tmp/out.pdf") if status == STATUS_UNLOCKED else None,
                 detail=detail,
             )
         )
         row = [item for item in rows(window) if item[0] == source.name][0]
         assert row[1] == expected_label, status
-        if status == STATUS_INVALID_PASSWORD:
-            assert row[2] == tr("details.invalid_password")
-        elif status == STATUS_ERROR:
-            assert row[2] == "disk full"
-        elif status == "unknown":
-            assert row[2] == tr("state.error")
+        if status == STATUS_UNLOCKED:
+            assert row[2] == tr("details.output", output="/tmp/out.pdf")
+        else:
+            assert row[2] == expected_details
     window.close()
 
 
@@ -886,7 +755,7 @@ def test_process_uses_default_output_when_field_is_empty(
 ):
     fallback = tmp_path / "fallback"
     monkeypatch.setattr(mw.config, "default_output_directory", lambda: str(fallback))
-    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
+    window = make_window(tk_root, processor=unlock_file)
     clean = make_pdf(tmp_path / "clean.pdf")
     window.output_dir_var.set("   ")
     window.add_files([clean])

@@ -3,16 +3,16 @@
 ## 1. Repository scaffolding
 
 - [ ] 1.1 Add `pyproject.toml`, `requirements.txt`, `main.py`, `Makefile`, `.gitignore`, `LICENSE.md`
-- [ ] 1.2 Add `README.md` (English) describing the tool, how it works, password policy, and downloads
+- [ ] 1.2 Add `README.md` (English) describing the tool, how it works, limitations, and downloads
 - [ ] 1.3 Add `GLOSSARY.md` and `docs/adr/0001-python-pikepdf-decryption.md`
 - [ ] 1.4 Add `CLAUDE.md` with commands, architecture, and invariants
 
 ## 2. Processing core
 
-- [ ] 2.1 Implement `pdf.py`: `unlock_file()`, `output_name_for()`, `inspect_file()`, `FileResult`, `PdfError`
-- [ ] 2.2 Handle user password, wrong/missing password, owner-password-only, clean file, corrupt input
+- [ ] 2.1 Implement `pdf.py`: `unlock_file()`, `output_name_for()`, `FileResult`, `PdfError`
+- [ ] 2.2 Handle owner-password-only unlock, locked user-password file, clean file, corrupt input
 - [ ] 2.3 Atomic output write with verification that the result is unencrypted; never modify the source
-- [ ] 2.4 Ensure passwords are never logged or persisted
+- [ ] 2.4 Ensure no password input, logging, or persistence exists
 
 ## 3. Application modules
 
@@ -20,8 +20,8 @@
 - [ ] 3.2 Implement `i18n.py` and `locales/en.json`, `locales/ru.json`
 - [ ] 3.3 Implement `update_checker.py` for the new repository with platform asset selection
 - [ ] 3.4 Implement `browser.py`, `dnd.py`, `icon.py`, `positioning.py`, `logging_config.py`, `app.py`
-- [ ] 3.5 Implement `dialogs.py` including the password prompt dialog
-- [ ] 3.6 Implement `ui.py`: toolbar, file list, output folder, drag & drop, batch worker, password flow, About, update check
+- [ ] 3.5 Implement `dialogs.py` (About, update, messages)
+- [ ] 3.6 Implement `ui.py`: toolbar, file list, output folder, drag & drop, batch worker, locked-file reporting, About, update check
 
 ## 4. Assets and packaging
 

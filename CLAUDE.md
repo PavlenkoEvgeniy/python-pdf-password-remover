@@ -52,16 +52,14 @@ remain Python 3.9 compatible (`requires-python = ">=3.9"`).
 One package, `src/pdf_unlocker`. The processing core and update checker are
 deliberately independent of Tkinter so they are testable headless and reusable:
 
-- `pdf.py` — pure processing core. `inspect_file()` classifies a PDF with an empty
-  password (`clean`, `owner_encrypted`, `password_required`). `unlock_file(source,
-  destination=None, password=None)` opens read-only with `pikepdf.open`, returns
-  `STATUS_CLEAN` for unencrypted files, `STATUS_PASSWORD_REQUIRED` when no password
-  was supplied, `STATUS_INVALID_PASSWORD` for a wrong password, and
-  `STATUS_UNLOCKED` with the written path otherwise. It saves with
+- `pdf.py` — pure processing core. `unlock_file(source, destination=None)` opens
+  read-only with an empty password, returns `STATUS_CLEAN` for unencrypted files,
+  `STATUS_LOCKED` when a user password is required to open, and `STATUS_UNLOCKED`
+  with the written path for owner-password-only PDFs. It saves with
   `encryption=False` to a temp file in the destination folder, reopens the result
   to confirm it is unencrypted, and moves it into place with `os.replace`; temp
   files are removed on any failure. `PdfError` reports corrupt, unsupported, or
-  unwritable inputs. Never logs or stores passwords.
+  unwritable inputs. Never asks for, guesses, cracks, logs, or stores passwords.
 - `update_checker.py` — optional check of the latest GitHub release, numeric version
   comparison, and per-OS release-asset selection. Tk-free; touches the network
   only when `check_for_update()` is called.
@@ -72,11 +70,10 @@ deliberately independent of Tkinter so they are testable headless and reusable:
   fallback, OS-locale detection.
 - `ui.py` — Tkinter main window: toolbar, file list `Treeview` with per-file
   statuses, native window menu, output-folder row, background batch worker, and
-  background update worker. `process_files()` inspects files on the main thread,
-  shows `PasswordDialog` for locked files, keeps the run-local password map in
-  memory, and passes it to the worker; cancelling marks the file skipped. Worker
-  threads never touch Tk; events go through `queue.Queue` polled on the main thread.
-- `dialogs.py` — About, update, message, and password prompt dialogs.
+  background update worker. `process_files()` starts the worker directly — there
+  is no password prompt or password input anywhere. Worker threads never touch Tk;
+  events go through `queue.Queue` polled on the main thread.
+- `dialogs.py` — About, update, and message dialogs.
 - `dnd.py` / `positioning.py` / `icon.py` / `browser.py` / `logging_config.py` /
   `app.py` — optional drag & drop, monitor-aware centering, Tk-native PNG icon
   loading, HTTPS-only browser opener, rotating file log, and bootstrap.
@@ -91,12 +88,14 @@ deliberately independent of Tkinter so they are testable headless and reusable:
   `<stem>_unlocked.pdf` in the output folder (default `processed_pdf` on the
   Desktop, falling back to `<home>/processed_pdf`; created on demand and saved as
   `output_dir`). Existing results are replaced atomically.
-- **Passwords are never stored, logged, or guessed.** Only the empty password and
-  the single supplied password are tried. No password is written to settings, logs,
-  or files; the run-local map is cleared when the batch finishes.
+- **No password input, guessing, or storage.** The app only opens PDFs with an
+  empty password. Owner-password-only files unlock automatically; files needing a
+  user password are reported `STATUS_LOCKED`. No password is requested, logged, or
+  written to settings or files.
 - **Output is verified unencrypted** before `os.replace`; a failed verification or
   write removes the temp file and raises `PdfError`.
 - **Unencrypted inputs produce no copy** and status `STATUS_CLEAN`.
+- **User-password inputs produce no copy** and status `STATUS_LOCKED`.
 - **Worker threads never touch Tk.** Batch processing and update checks run in
   daemon threads and deliver events through `queue.Queue`, drained by
   `_poll_events` via `root.after`.

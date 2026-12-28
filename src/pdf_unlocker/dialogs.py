@@ -1,4 +1,4 @@
-"""Modal dialogs: About, password prompt, update prompt, and messages."""
+"""Modal dialogs: About, update prompt, and messages."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import logging
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
-from typing import Optional
 
 from . import __author__, __email__, __version__
 from .browser import open_url
@@ -78,65 +77,6 @@ class AboutDialog:
             frame, text=tr("about.close"), command=self.window.destroy
         )
         self.close_button.pack()
-
-
-class PasswordDialog:
-    """Ask for the password of one encrypted PDF; the value stays in memory."""
-
-    def __init__(self, parent: tk.Misc, filename: str) -> None:
-        self.result: Optional[str] = None
-        self.window = tk.Toplevel(parent)
-        self.window.title(tr("password.title"))
-        self.window.resizable(False, False)
-        self.window.transient(parent)
-        self.window.withdraw()
-
-        frame = ttk.Frame(self.window, padding="20")
-        frame.pack(fill=tk.BOTH, expand=True)
-        ttk.Label(
-            frame,
-            text=tr("password.message", name=filename),
-            wraplength=360,
-            justify=tk.LEFT,
-        ).pack(anchor=tk.W)
-        ttk.Label(frame, text=tr("password.label")).pack(anchor=tk.W, pady=(12, 2))
-        self.password_var = tk.StringVar(master=self.window, value="")
-        self.entry = ttk.Entry(
-            frame, textvariable=self.password_var, show="•", width=36
-        )
-        self.entry.pack(anchor=tk.W)
-        buttons = ttk.Frame(frame)
-        buttons.pack(fill=tk.X, pady=(16, 0))
-        self.ok_button = ttk.Button(
-            buttons, text=tr("password.ok"), command=self._accept
-        )
-        self.ok_button.pack(side=tk.RIGHT)
-        self.cancel_button = ttk.Button(
-            buttons, text=tr("password.cancel"), command=self._cancel
-        )
-        self.cancel_button.pack(side=tk.RIGHT, padx=(0, 8))
-
-        self.window.deiconify()
-        center_over_parent(window=self.window, parent=parent)
-        self.window.bind("<Return>", lambda event: self._accept())
-        self.window.bind("<Escape>", lambda event: self._cancel())
-        self.window.protocol("WM_DELETE_WINDOW", self._cancel)
-        self.window.grab_set()
-        self.entry.focus_set()
-
-    def _accept(self) -> None:
-        value = self.password_var.get()
-        self.result = value if value else None
-        self.window.destroy()
-
-    def _cancel(self) -> None:
-        self.result = None
-        self.window.destroy()
-
-    def ask(self) -> Optional[str]:
-        """Show the dialog modally and return the password or None."""
-        self.window.wait_window()
-        return self.result
 
 
 class UpdateDialog:

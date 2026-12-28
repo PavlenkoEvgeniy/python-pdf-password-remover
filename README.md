@@ -4,20 +4,19 @@
 
 # 🔓 PDF Unlocker
 
-A desktop utility that removes passwords from PDF files in bulk. Give it an
-encrypted PDF — with the password if one is needed — and get an unencrypted copy
+A desktop utility that removes passwords from PDF files in bulk — without asking
+for or knowing the password. Give it an encrypted PDF and get an unencrypted copy
 of the same document. Built with Python and Tkinter.
 
 Version **0.1.0**
 
 ## ✨ Features
 
-- 🔓 **Password removal** — decrypts an encrypted PDF with the password you supply
-  and writes an unencrypted copy of the same document
-- 🔑 **No guessing, no storage** — the password is never cracked, never written to
-  settings or logs, and lives in memory only for the run
-- 🗝️ **Owner-password-only files** — PDFs that open freely but restrict printing
-  or copying are unlocked without asking for a password
+- 🔓 **Password removal without a password** — decrypts PDFs protected by
+  owner-password permissions restrictions and writes an unencrypted copy of the
+  same document; no password prompt, no password input
+- 🔑 **No guessing, no storage** — the tool never asks for, cracks, brute-forces,
+  or stores a password
 - 📦 **Batch processing** — add files or a whole folder, process everything in a
   background thread with per-file statuses and a summary
 - 🖱️ **Drag & drop** — drop files or a folder straight onto the window (folders
@@ -38,28 +37,38 @@ Version **0.1.0**
 
 ## 🖼️ How It Works
 
-A PDF can be encrypted with a **user password** (required to open it) and an
-**owner password** (which restricts printing, copying, or editing). PDF Unlocker
-removes encryption using `pikepdf` (the qpdf library):
+A PDF can carry an **owner password** that restricts printing, copying, or editing
+while the file still opens without a prompt (its user password is empty). This is
+how banks, portals, and counterparties usually send "password-protected" PDFs:
+the password is set by the sender and never told to the recipient. PDF Unlocker
+removes that protection with `pikepdf` (the qpdf library):
 
-1. **Inspect** — the file is tried with an empty password. If it opens and is not
-   encrypted, it is reported as **No password**. If it opens but is encrypted
-   (owner-password restrictions), it is unlocked automatically.
-2. **Ask** — if a user password is required, the window asks for it once for that
-   file. The password is kept in memory only for the run; cancelling or leaving it
-   empty skips the file.
-3. **Decrypt and save** — the file is opened read-only with the supplied password
-   and saved without encryption to a temporary file in the output folder. The
-   result is reopened to confirm it is unencrypted, then moved into place as
-   `<stem>_unlocked.pdf`.
+1. **Open with an empty password** — an unencrypted PDF is reported as **No
+   password** and no copy is made. An owner-password-only PDF opens, reports that
+   it is encrypted, and is decrypted without any password.
+2. **Decrypt and save** — the file is opened read-only and saved without encryption
+   to a temporary file in the output folder. The result is reopened to confirm it
+   is unencrypted, then moved into place as `<stem>_unlocked.pdf`.
 
-The original file is never modified. If the password is wrong, the file is
-reported as **Error / Wrong password** and no copy is created. Corrupted or
-unsupported files are reported as per-file errors and the batch continues.
+The original file is never modified. Corrupted or unsupported files are reported
+as per-file errors and the batch continues.
 
-The program does **not** crack, brute-force, or recover unknown passwords. It tries
-only the empty password and the single password supplied for the file. Passwords
-are never written to the settings file, the log, or any output file.
+### What it can and cannot unlock
+
+- ✅ **PDFs restricted by an owner password** (open freely, printing/copying/editing
+  disabled) — unlocked automatically. The qpdf documentation confirms that a PDF
+  can be *encrypted but not password-protected* when the user password is empty,
+  and any tool that can read the file already has the key; permissions are only
+  enforced by conforming viewers.
+- ✅ **PDFs with an empty owner password and a user password** (some generators
+  produce this) — these open as owner with an empty password and are unlocked
+  automatically too.
+- ❌ **PDFs that require a user password to open** — reported as **Password
+  protected**. Their content is encrypted with a key derived from the password;
+  without the user or owner password it cannot be decrypted. Tools that claim to
+  "remove any PDF password" in one click only succeed on files whose user password
+  is empty. Per your requirements, this program does not crack or brute-force
+  passwords.
 
 The result defaults to `processed_pdf` on the Desktop (`~/Desktop/processed_pdf` on
 Linux/macOS, `%USERPROFILE%\Desktop\processed_pdf` on Windows); when there is no
@@ -107,11 +116,11 @@ python -m pytest -q
 python -m pytest tests/test_pdf.py -v
 ```
 
-The test suite builds real encrypted PDFs (AES-256 with a user password, an
-owner-password-only file, and an unencrypted file) with `pikepdf` and verifies the
-decryption outcomes, preserved content, atomic writes, and that originals are
-untouched. UI tests create a real Tk root and skip only when Tk cannot start. On
-headless Linux run them under `xvfb-run -a`.
+The test suite builds real encrypted PDFs with `pikepdf` (an owner-password-only
+file, a user-password file, and an unencrypted file) and verifies the decryption
+outcomes, preserved content, atomic writes, and that originals are untouched. UI
+tests create a real Tk root and skip only when Tk cannot start. On headless Linux
+run them under `xvfb-run -a`.
 
 ## 🛠️ Build
 
@@ -130,3 +139,8 @@ publishes a release when a `v*` tag is pushed.
 MIT — see [LICENSE.md](LICENSE.md).
 
 Author: Pavlenko Evgeniy — pavlenkoevgeniy85@gmail.com
+
+## 📚 References
+
+- [qpdf — PDF Encryption](https://qpdf.readthedocs.io/en/stable/encryption.html)
+- [qpdf issue #912 — clarification of passwords with PDF encryption](https://github.com/qpdf/qpdf/issues/912)

@@ -1,8 +1,10 @@
-"""Pure processing core: decrypt PDF files without storing passwords.
+"""Pure processing core: remove encryption from PDF files without passwords.
 
 This module is deliberately independent of Tkinter so it can be tested headless
-and reused from other programs. Passwords are only ever held in memory for the
-duration of a single call and are never logged or written anywhere.
+and reused from other programs. It never asks for, guesses, cracks, or stores a
+password: PDFs protected only by owner-password restrictions open with an empty
+password and are decrypted in place; PDFs that require a user password to open
+cannot be decrypted without that password and are reported as locked.
 """
 
 from __future__ import annotations
@@ -20,15 +22,8 @@ logger = logging.getLogger(__name__)
 
 STATUS_UNLOCKED = "unlocked"
 STATUS_CLEAN = "clean"
-STATUS_PASSWORD_REQUIRED = "password_required"
-STATUS_INVALID_PASSWORD = "invalid_password"
-STATUS_SKIPPED = "skipped"
+STATUS_LOCKED = "locked"
 STATUS_ERROR = "error"
-
-# Return values of inspect_file().
-INSPECT_CLEAN = "clean"
-INSPECT_OWNER_ENCRYPTED = "owner_encrypted"
-INSPECT_PASSWORD_REQUIRED = "password_required"
 
 
 class PdfError(Exception):
@@ -50,67 +45,44 @@ def output_name_for(source: Path) -> str:
     return f"{Path(source).stem}_unlocked.pdf"
 
 
-def _open_pdf(source: Path, password: str) -> pikepdf.Pdf:
-    """Open a PDF read-only with a password (empty string when none is given)."""
-    return pikepdf.open(str(source), password=password, allow_overwriting_input=False)
-
-
-def inspect_file(source: Path) -> str:
-    """Classify a PDF without writing anything or asking for a password.
-
-    Returns ``INSPECT_CLEAN`` for an unencrypted PDF, ``INSPECT_OWNER_ENCRYPTED``
-    for a PDF that opens with an empty password but is encrypted (owner-password
-    restrictions), and ``INSPECT_PASSWORD_REQUIRED`` when a user password is
-    needed. Raises ``PdfError`` when the file cannot be opened as a PDF.
-    """
-    source = Path(source)
-    try:
-        with _open_pdf(source, "") as pdf:
-            if pdf.is_encrypted:
-                return INSPECT_OWNER_ENCRYPTED
-            return INSPECT_CLEAN
-    except pikepdf.PasswordError:
-        return INSPECT_PASSWORD_REQUIRED
-    except (pikepdf.PdfError, OSError, ValueError) as exc:
-        raise PdfError(str(exc) or exc.__class__.__name__) from exc
+def _open_pdf(source: Path) -> pikepdf.Pdf:
+    """Open a PDF read-only with an empty password."""
+    return pikepdf.open(str(source), password="", allow_overwriting_input=False)
 
 
 def unlock_file(
     source: Path,
     destination: Optional[Path] = None,
-    password: Optional[str] = None,
 ) -> FileResult:
     """Write an unencrypted copy of ``source`` to ``destination``.
 
-    ``password`` is the single password supplied by the user, or ``None`` when
-    none was supplied. An unencrypted PDF returns ``STATUS_CLEAN`` without a copy.
-    A PDF needing a password returns ``STATUS_PASSWORD_REQUIRED`` (no password
-    supplied) or ``STATUS_INVALID_PASSWORD`` (wrong password supplied).
+    The file is opened with an empty password. An unencrypted PDF returns
+    ``STATUS_CLEAN`` without a copy. An owner-password-only PDF (restrictions but
+    empty user password) is decrypted and written as ``STATUS_UNLOCKED``. A PDF
+    that requires a user password to open returns ``STATUS_LOCKED`` without a
+    copy because its content cannot be decrypted without that password.
     Raises ``PdfError`` for corrupt, unsupported, or unwritable inputs.
     """
     source = Path(source)
     destination = (
-        Path(destination) if destination is not None else source.with_name(
-            output_name_for(source)
-        )
+        Path(destination)
+        if destination is not None
+        else source.with_name(output_name_for(source))
     )
-    supplied = "" if password is None else password
 
     try:
-        with _open_pdf(source, supplied) as pdf:
+        with _open_pdf(source) as pdf:
             if not pdf.is_encrypted:
                 return FileResult(source=source, status=STATUS_CLEAN)
             _save_unencrypted(pdf, destination)
     except pikepdf.PasswordError:
-        if password is None:
-            return FileResult(source=source, status=STATUS_PASSWORD_REQUIRED)
-        return FileResult(source=source, status=STATUS_INVALID_PASSWORD)
+        return FileResult(
+            source=source, status=STATUS_LOCKED, detail="password_required"
+        )
     except (pikepdf.PdfError, OSError, ValueError) as exc:
         raise PdfError(str(exc) or exc.__class__.__name__) from exc
 
-    return FileResult(
-        source=source, status=STATUS_UNLOCKED, output=destination
-    )
+    return FileResult(source=source, status=STATUS_UNLOCKED, output=destination)
 
 
 def _save_unencrypted(pdf: pikepdf.Pdf, destination: Path) -> None:
