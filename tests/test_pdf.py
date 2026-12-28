@@ -195,6 +195,24 @@ class TestUnlockFile:
         assert not destination.exists()
         assert not list(tmp_path.glob("unlock-*"))
 
+    def test_failed_replace_ignores_unlink_failure(self, tmp_path, monkeypatch):
+        source = make_pdf(tmp_path / "secret.pdf", owner_password="owner-secret")
+        destination = tmp_path / "secret_unlocked.pdf"
+
+        def fail_replace(src, dst):
+            raise OSError("replace failed")
+
+        def fail_unlink(src):
+            raise OSError("unlink failed")
+
+        monkeypatch.setattr(pdf_module.os, "replace", fail_replace)
+        monkeypatch.setattr(pdf_module.os, "unlink", fail_unlink)
+
+        with pytest.raises(PdfError):
+            unlock_file(source, destination)
+
+        assert not destination.exists()
+
     def test_encrypted_result_is_rejected_and_cleaned_up(self, tmp_path, monkeypatch):
         source = make_pdf(tmp_path / "secret.pdf", owner_password="owner-secret")
         destination = tmp_path / "secret_unlocked.pdf"

@@ -50,7 +50,9 @@ class TestPlatform:
 
     def test_linux_package_kind_from_os_release(self, tmp_path):
         deb = tmp_path / "deb"
-        deb.write_text('ID=ubuntu\nID_LIKE="debian"\n', encoding="utf-8")
+        deb.write_text(
+            'NAME="Ubuntu"\nID=ubuntu\nID_LIKE="debian"\n', encoding="utf-8"
+        )
         assert linux_package_kind(str(deb)) == "deb"
 
         rpm = tmp_path / "rpm"
@@ -98,7 +100,11 @@ class TestPickDownloadUrl:
         ]
         assert pick_download_url(assets, "linux", package_kind="deb") == "https://x/app.deb"
         assert pick_download_url(assets, "linux", package_kind="rpm") == "https://x/app.rpm"
-        assert pick_download_url(assets, "linux", package_kind="appimage") == "https://x/app.rpm"
+        assert pick_download_url(assets, "linux", package_kind="appimage") == "https://x/app.deb"
+        assert pick_download_url(assets, "linux") in (
+            "https://x/app.deb",
+            "https://x/app.rpm",
+        )
 
     def test_linux_falls_back_to_other_package_formats(self):
         assets = [

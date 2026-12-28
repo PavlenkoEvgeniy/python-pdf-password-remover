@@ -21,6 +21,7 @@ from pdf_unlocker.pdf import (
     STATUS_SKIPPED,
     STATUS_UNLOCKED,
     FileResult,
+    inspect_file,
     unlock_file,
 )
 from pdf_unlocker.settings_store import Settings
@@ -306,6 +307,10 @@ def test_settings_persistence_never_stores_passwords(tk_root, tmp_path):
     assert store.saved[-1].language == "ru"
     assert store.saved[-1].output_dir == output_dir
 
+    window.output_dir_var.set("   ")
+    window._on_toggle_check_updates()
+    assert store.saved[-1].output_dir is None
+
     window._run_passwords = {"/tmp/secret.pdf": USER_PASSWORD}
     window._on_toggle_check_updates()
     saved_text = repr(store.saved[-1])
@@ -333,7 +338,7 @@ def test_process_batch_with_real_processor(tk_root, tmp_path):
     broken = tmp_path / "broken.pdf"
     broken.write_bytes(b"not a pdf")
 
-    window = make_window(tk_root, processor=unlock_file)
+    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
     prompts = []
 
     def ask(path):
@@ -386,7 +391,7 @@ def test_process_cancelled_password_skips_file(tk_root, tmp_path):
     secret = make_pdf(
         tmp_path / "secret.pdf", user_password=USER_PASSWORD, owner_password="own"
     )
-    window = make_window(tk_root, processor=unlock_file)
+    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
     asked = []
     window._ask_password = lambda path: asked.append(path.name) or None
     output_dir = tmp_path / "out"
@@ -415,7 +420,7 @@ def test_process_wrong_password_reports_invalid(tk_root, tmp_path):
     secret = make_pdf(
         tmp_path / "secret.pdf", user_password=USER_PASSWORD, owner_password="own"
     )
-    window = make_window(tk_root, processor=unlock_file)
+    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
     window._ask_password = lambda path: "wrong guess"
     window.output_dir_var.set(str(tmp_path / "out"))
     window.add_files([secret])
@@ -851,6 +856,11 @@ def test_output_folder_default_and_chooser(tk_root, tmp_path, monkeypatch):
     assert calls[0]["initialdir"] == config.default_output_directory()
     assert window.output_dir_var.get() == config.default_output_directory()
 
+    window.output_dir_var.set("  ")
+    window.choose_output_dir()
+    assert calls[1]["initialdir"] == config.default_output_directory()
+    window.output_dir_var.set(config.default_output_directory())
+
     chosen = tmp_path / "chosen"
     monkeypatch.setattr(
         mw.filedialog,
@@ -868,6 +878,22 @@ def test_output_folder_default_and_chooser(tk_root, tmp_path, monkeypatch):
     window._closing = True
     window.choose_output_dir()
     window._closing = False
+    window.close()
+
+
+def test_process_uses_default_output_when_field_is_empty(
+    tk_root, tmp_path, monkeypatch
+):
+    fallback = tmp_path / "fallback"
+    monkeypatch.setattr(mw.config, "default_output_directory", lambda: str(fallback))
+    window = make_window(tk_root, processor=unlock_file, inspector=inspect_file)
+    clean = make_pdf(tmp_path / "clean.pdf")
+    window.output_dir_var.set("   ")
+    window.add_files([clean])
+    window.process_files()
+    assert pump(tk_root, lambda: not window._processing_running)
+    assert fallback.is_dir()
+    assert rows(window)[0][1] == tr("state.clean")
     window.close()
 
 
