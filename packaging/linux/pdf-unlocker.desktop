@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=PDF Unlocker
+GenericName=PDF Password Remover
+Comment=Remove passwords from PDF files
+Exec=pdf-unlocker
+Icon=pdf-unlocker
+Terminal=false
+Categories=Office;Utility;
+Keywords=pdf;password;encryption;unlock;decrypt;
+StartupNotify=true

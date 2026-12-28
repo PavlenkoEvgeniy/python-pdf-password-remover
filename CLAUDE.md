@@ -1,0 +1,144 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code
+in this repository.
+
+## Commands
+
+Development install (`pikepdf` is the only runtime dependency; `Pillow` is
+dev-only for the icon generator):
+
+```bash
+pip install -e ".[dev]"
+```
+
+If the repository has a local `.venv`, use `.venv/bin/python` / `.venv/bin/pytest`.
+
+Run from source:
+
+```bash
+python main.py
+python -m pdf_unlocker
+pdf-unlocker            # after installation
+pdf-unlocker --version  # prints version and exits (proves pikepdf imports)
+```
+
+Tests:
+
+```bash
+make test
+python -m pytest -q
+python -m pytest tests/test_pdf.py -v
+```
+
+Tests build real encrypted PDFs with `pikepdf` and create a real Tk root; UI tests
+skip only when Tk cannot start. On headless Linux run them under `xvfb-run -a`.
+
+Build:
+
+```bash
+make icon            # regenerate assets/icon.{png,ico,icns}, bundled icon, packaging icon
+make pyinstaller     # one-file local build
+```
+
+CI (`.github/workflows/build.yml`) runs tests on Ubuntu, Windows, and macOS with
+Python 3.14 (Linux under `xvfb-run`; macOS with `--no-cov`), builds PyInstaller
+binaries and platform installers, smoke-tests the frozen Linux binary with
+`--version`, and publishes a release when a `v*` tag is pushed. Source code must
+remain Python 3.9 compatible (`requires-python = ">=3.9"`).
+
+## Architecture
+
+One package, `src/pdf_unlocker`. The processing core and update checker are
+deliberately independent of Tkinter so they are testable headless and reusable:
+
+- `pdf.py` — pure processing core. `inspect_file()` classifies a PDF with an empty
+  password (`clean`, `owner_encrypted`, `password_required`). `unlock_file(source,
+  destination=None, password=None)` opens read-only with `pikepdf.open`, returns
+  `STATUS_CLEAN` for unencrypted files, `STATUS_PASSWORD_REQUIRED` when no password
+  was supplied, `STATUS_INVALID_PASSWORD` for a wrong password, and
+  `STATUS_UNLOCKED` with the written path otherwise. It saves with
+  `encryption=False` to a temp file in the destination folder, reopens the result
+  to confirm it is unencrypted, and moves it into place with `os.replace`; temp
+  files are removed on any failure. `PdfError` reports corrupt, unsupported, or
+  unwritable inputs. Never logs or stores passwords.
+- `update_checker.py` — optional check of the latest GitHub release, numeric version
+  comparison, and per-OS release-asset selection. Tk-free; touches the network
+  only when `check_for_update()` is called.
+- `settings_store.py` — versioned JSON settings (`language`, `check_updates`,
+  `output_dir`) with per-field validation/fallback and atomic writes. Never holds
+  passwords.
+- `i18n.py` — JSON catalogs in `locales/` (`en`, `ru`), symbolic keys, English
+  fallback, OS-locale detection.
+- `ui.py` — Tkinter main window: toolbar, file list `Treeview` with per-file
+  statuses, native window menu, output-folder row, background batch worker, and
+  background update worker. `process_files()` inspects files on the main thread,
+  shows `PasswordDialog` for locked files, keeps the run-local password map in
+  memory, and passes it to the worker; cancelling marks the file skipped. Worker
+  threads never touch Tk; events go through `queue.Queue` polled on the main thread.
+- `dialogs.py` — About, update, message, and password prompt dialogs.
+- `dnd.py` / `positioning.py` / `icon.py` / `browser.py` / `logging_config.py` /
+  `app.py` — optional drag & drop, monitor-aware centering, Tk-native PNG icon
+  loading, HTTPS-only browser opener, rotating file log, and bootstrap.
+
+### Invariants
+
+- **Runtime dependencies: pikepdf only** (plus Tkinter). `tkinterdnd2` is optional
+  (extra `dnd`), imported lazily via `dnd.py` and guarded everywhere. `Pillow` is
+  dev-only for `tools/generate_icon.py`.
+- **`pdf.py` and `update_checker.py` must not import Tkinter.**
+- **Originals are never modified.** Results are written to
+  `<stem>_unlocked.pdf` in the output folder (default `processed_pdf` on the
+  Desktop, falling back to `<home>/processed_pdf`; created on demand and saved as
+  `output_dir`). Existing results are replaced atomically.
+- **Passwords are never stored, logged, or guessed.** Only the empty password and
+  the single supplied password are tried. No password is written to settings, logs,
+  or files; the run-local map is cleared when the batch finishes.
+- **Output is verified unencrypted** before `os.replace`; a failed verification or
+  write removes the temp file and raises `PdfError`.
+- **Unencrypted inputs produce no copy** and status `STATUS_CLEAN`.
+- **Worker threads never touch Tk.** Batch processing and update checks run in
+  daemon threads and deliver events through `queue.Queue`, drained by
+  `_poll_events` via `root.after`.
+- **Network access lives only in `update_checker.py`** and only while a check runs;
+  only `https://` URLs are opened in the browser (`browser.open_url`).
+- **No hardcoded user-visible text.** Menus, labels, buttons, statuses, dialogs, and
+  file-dialog titles go through `tr()`. Logs and docs stay English.
+- **The icon PNG is loaded by Tk directly.** `src/pdf_unlocker/icon.png` is declared
+  in `[tool.setuptools.package-data]` and bundled with `--collect-data=pdf_unlocker`.
+  Frozen builds read it from `sys._MEIPASS/pdf_unlocker/icon.png`.
+- **A `PhotoImage` needs a surviving owner.** Assign it to its Label
+  (`label.image = photo`) in the About dialog.
+- **Version consistency.** `src/pdf_unlocker/__init__.py`, `config.AppConfig.version`,
+  `pyproject.toml`, and the README version line carry the same version;
+  `tests/test_version.py` enforces it.
+
+### Adding a UI string
+
+1. Add the key to `src/pdf_unlocker/locales/en.json`.
+2. Add the same key with identical `{placeholders}` to `ru.json`;
+   `tests/test_i18n.py` enforces identical keys and placeholders.
+3. Call `tr("section.key", **kwargs)` with symbolic keys.
+
+### Packaging and icons
+
+- Build-time icons: `assets/icon.png` (Linux), `assets/icon.ico` (Windows), and
+  `assets/icon.icns` (macOS). The bundled window/About icon is
+  `src/pdf_unlocker/icon.png`; the Linux package icon is
+  `packaging/linux/pdf-unlocker.png`. `tools/generate_icon.py` regenerates all of
+  them.
+- Linux installers are `.deb` and `.rpm` built by `packaging/linux/build_packages.sh`;
+  both install `/usr/bin/pdf-unlocker`, a desktop entry, and a 256 px hicolor icon.
+  The RPM spec disables `__os_install_post` so the one-file payload is not stripped.
+- Windows 10/11 installer is Inno Setup `packaging/windows/pdf-unlocker.iss` with
+  Python 3.14 x64 (`MinVersion=10.0`), producing
+  `PdfUnlocker-<version>-windows-setup.exe`.
+- macOS installer is `PdfUnlocker-<version>-macos.dmg` containing `PDF Unlocker.app`
+  and an `/Applications` symlink.
+- Release assets are installers only; do not upload raw PyInstaller binaries or `.app`
+  internals (`artifacts/**/*` would leak them).
+- Installers are unsigned; README states the SmartScreen/Gatekeeper warnings.
+- The update checker picks the installer for the running system: Linux `.deb` or
+  `.rpm` via `/etc/os-release` (falling back to available tools), Windows
+  `windows-setup.exe`, macOS `.dmg`/`.pkg`, and the release page when no matching
+  asset exists.
