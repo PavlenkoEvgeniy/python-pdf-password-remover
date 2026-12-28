@@ -1,0 +1,42 @@
+# Tasks
+
+## 1. Repository scaffolding
+
+- [x] 1.1 Add `pyproject.toml`, `requirements.txt`, `main.py`, `Makefile`, `.gitignore`, `LICENSE.md`
+- [x] 1.2 Add `README.md` (English) describing the tool, how it works, limitations, and downloads
+- [x] 1.3 Add `GLOSSARY.md` and `docs/adr/0001-python-pikepdf-decryption.md`
+- [x] 1.4 Add `CLAUDE.md` with commands, architecture, and invariants
+
+## 2. Processing core
+
+- [x] 2.1 Implement `pdf.py`: `unlock_file()`, `output_name_for()`, `FileResult`, `PdfError`
+- [x] 2.2 Handle owner-password-only unlock, locked user-password file, clean file, corrupt input
+- [x] 2.3 Atomic output write with verification that the result is unencrypted; never modify the source
+- [x] 2.4 Ensure no password input, logging, or persistence exists
+
+## 3. Application modules
+
+- [x] 3.1 Implement `config.py`, `settings_store.py` (language, check_updates, output_dir only)
+- [x] 3.2 Implement `i18n.py` and `locales/en.json`, `locales/ru.json`
+- [x] 3.3 Implement `update_checker.py` for the new repository with platform asset selection
+- [x] 3.4 Implement `browser.py`, `dnd.py`, `icon.py`, `positioning.py`, `logging_config.py`, `app.py`
+- [x] 3.5 Implement `dialogs.py` (About, update, messages)
+- [x] 3.6 Implement `ui.py`: toolbar, file list, output folder, drag & drop, batch worker, locked-file reporting, About, update check
+
+## 4. Assets and packaging
+
+- [x] 4.1 Add `tools/generate_icon.py` and generate `assets/icon.{png,ico,icns}` and `src/pdf_unlocker/icon.png`
+- [x] 4.2 Add Linux `.desktop`, `.spec`, `build_packages.sh`, Windows `.iss`, and CI workflow `.github/workflows/build.yml`
+- [x] 4.3 Publish the public GitHub repository and verify CI green on all platforms; run functional tests on GitHub Actions
+
+## 5. Tests and documentation
+
+- [x] 5.1 Unit tests for `pdf.py` covering all outcomes (real encrypted PDFs generated with pikepdf)
+- [x] 5.2 Unit tests for settings, i18n, update checker, browser, icon, positioning, version consistency
+- [x] 5.3 UI tests under `xvfb-run` on CI
+- [x] 5.4 Ensure 100% branch coverage and validate OpenSpec change
+
+## 6. Verification and archive
+
+- [x] 6.1 Verify specs against implementation and green CI
+- [x] 6.2 Sync specs and archive the OpenSpec change
