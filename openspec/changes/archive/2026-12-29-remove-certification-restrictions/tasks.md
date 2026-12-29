@@ -9,7 +9,7 @@
 
 - [x] 2.1 Add a certified-PDF fixture helper in `tests/pdf_fixtures.py` with DocMDP `/Perms`, `/Legal`, signature field/widget, and a preserved text field
 - [x] 2.2 Add tests asserting unlock removes encryption and restrictions, preserves page content and non-signature fields, and keeps clean/encrypted handling intact
-- [ ] 2.3 Run the full test suite locally against the reported PDF and in CI on Ubuntu, Windows, and macOS
+- [x] 2.3 Run the full test suite locally against the reported PDF and in CI on Ubuntu, Windows, and macOS
 
 ## 3. Documentation and version
 
