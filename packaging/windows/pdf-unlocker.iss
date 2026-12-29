@@ -1,6 +1,6 @@
 ; Inno Setup script for the PDF Unlocker Windows installer.
 ; Build with:
-;   ISCC.exe /DMyAppVersion=0.1.1 /DRepoRoot=<repo> \
+;   ISCC.exe /DMyAppVersion=0.1.2 /DRepoRoot=<repo> \
 ;       /DSourceDir=<repo>\dist\PdfUnlocker \
 ;       /DOutputDir=<repo>\dist\installers packaging\windows\pdf-unlocker.iss
 

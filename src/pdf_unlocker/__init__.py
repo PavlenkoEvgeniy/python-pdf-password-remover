@@ -1,5 +1,5 @@
 """PDF Unlocker - remove passwords from PDF files."""
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 __author__ = "Pavlenko Evgeniy"
 __email__ = "pavlenkoevgeniy85@gmail.com"

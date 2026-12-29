@@ -4,7 +4,7 @@ import logging
 
 import pikepdf
 import pytest
-from pdf_fixtures import make_pdf
+from pdf_fixtures import make_certified_pdf, make_pdf
 
 from pdf_unlocker import pdf as pdf_module
 from pdf_unlocker.pdf import (
@@ -200,3 +200,184 @@ class TestUnlockFile:
         with caplog.at_level(logging.DEBUG):
             unlock_file(source, tmp_path / "out.pdf")
         assert "owner-secret" not in caplog.text
+
+
+class TestCertifiedPdfRestrictions:
+    def test_certified_owner_pdf_becomes_editable(self, tmp_path):
+        source = make_certified_pdf(
+            tmp_path / "certified.pdf",
+            owner_password="owner-secret",
+            title="Certified title",
+        )
+        original_bytes = source.read_bytes()
+        destination = tmp_path / "out" / "certified_unlocked.pdf"
+
+        result = unlock_file(source, destination)
+
+        assert result == FileResult(
+            source=source, status=STATUS_UNLOCKED, output=destination
+        )
+        assert destination.exists()
+        assert source.read_bytes() == original_bytes
+        with pikepdf.open(str(destination)) as pdf:
+            assert not pdf.is_encrypted
+            assert "/Perms" not in pdf.Root
+            assert "/Legal" not in pdf.Root
+            assert "/AcroForm" in pdf.Root
+            acroform = pdf.Root["/AcroForm"]
+            assert "/SigFlags" not in acroform
+            fields = list(acroform["/Fields"])
+            assert [str(field["/FT"]) for field in fields] == ["/Tx"]
+            annots = list(pdf.pages[0].obj["/Annots"])
+            assert [str(annot["/FT"]) for annot in annots] == ["/Tx"]
+            assert str(pdf.docinfo["/Title"]) == "Certified title"
+        assert _open_pages(destination) == [b"BT /F1 12 Tf (Hello) Tj ET"]
+
+    def test_certified_pdf_with_only_signature_drops_acroform(self, tmp_path):
+        source = make_certified_pdf(
+            tmp_path / "certified.pdf",
+            owner_password="owner-secret",
+            include_text_field=False,
+        )
+        destination = tmp_path / "certified_unlocked.pdf"
+
+        result = unlock_file(source, destination)
+
+        assert result.status == STATUS_UNLOCKED
+        with pikepdf.open(str(destination)) as pdf:
+            assert not pdf.is_encrypted
+            assert "/Perms" not in pdf.Root
+            assert "/Legal" not in pdf.Root
+            assert "/AcroForm" not in pdf.Root
+            assert "/Annots" not in pdf.pages[0].obj
+
+    def test_encrypted_pdf_with_non_signature_annotations_is_preserved(self, tmp_path):
+        source = make_certified_pdf(
+            tmp_path / "form.pdf",
+            owner_password="owner-secret",
+            include_signature=False,
+        )
+        destination = tmp_path / "form_unlocked.pdf"
+
+        result = unlock_file(source, destination)
+
+        assert result.status == STATUS_UNLOCKED
+        with pikepdf.open(str(destination)) as pdf:
+            assert not pdf.is_encrypted
+            fields = list(pdf.Root["/AcroForm"]["/Fields"])
+            assert [str(field["/FT"]) for field in fields] == ["/Tx"]
+            annots = list(pdf.pages[0].obj["/Annots"])
+            assert [str(annot["/FT"]) for annot in annots] == ["/Tx"]
+
+    def test_leftover_restrictions_are_rejected_and_cleaned_up(
+        self, tmp_path, monkeypatch
+    ):
+        source = make_certified_pdf(
+            tmp_path / "certified.pdf",
+            owner_password="owner-secret",
+        )
+        destination = tmp_path / "certified_unlocked.pdf"
+        monkeypatch.setattr(
+            pdf_module, "_strip_signature_restrictions", lambda pdf: None
+        )
+
+        with pytest.raises(PdfError, match="document restrictions"):
+            unlock_file(source, destination)
+
+        assert not destination.exists()
+        assert not list(tmp_path.glob("unlock-*"))
+
+    def test_acroform_with_non_array_fields_is_left_alone(self, tmp_path):
+        source = tmp_path / "malformed.pdf"
+        pdf = pikepdf.new()
+        page = pdf.add_blank_page(page_size=(200, 100))
+        page.Contents = pdf.make_stream(b"BT /F1 12 Tf (Hello) Tj ET")
+        pdf.Root["/AcroForm"] = pdf.make_indirect(
+            pikepdf.Dictionary(
+                {"/Fields": pikepdf.Dictionary({"/Not": pikepdf.String("an array")})}
+            )
+        )
+        pdf.save(
+            str(source),
+            encryption=pikepdf.Encryption(user="", owner="owner-secret", R=6),
+        )
+        pdf.close()
+        destination = tmp_path / "malformed_unlocked.pdf"
+
+        result = unlock_file(source, destination)
+
+        assert result.status == STATUS_UNLOCKED
+        with pikepdf.open(str(destination)) as result_pdf:
+            assert not result_pdf.is_encrypted
+            assert "/AcroForm" in result_pdf.Root
+
+
+class TestRestrictionHelpers:
+    def test_annotation_cycle_terminates(self):
+        pdf = pikepdf.new()
+        first = pdf.make_indirect(pikepdf.Dictionary())
+        second = pdf.make_indirect(pikepdf.Dictionary())
+        first["/Parent"] = second
+        second["/Parent"] = first
+
+        assert pdf_module._annotation_is_signature(first) is False
+
+    def test_direct_signature_annotation_is_detected(self):
+        pdf = pikepdf.new()
+        text = pikepdf.Dictionary({"/FT": pikepdf.Name("/Tx")})
+        signature = pikepdf.Dictionary({"/FT": pikepdf.Name("/Sig")})
+
+        assert pdf_module._annotation_is_signature(text) is False
+        assert pdf_module._annotation_is_signature(signature) is True
+
+    def test_nested_field_kids_are_inspected(self):
+        pdf = pikepdf.new()
+        text_parent = pdf.make_indirect(
+            pikepdf.Dictionary(
+                {"/Kids": pikepdf.Array([pikepdf.Dictionary({"/FT": pikepdf.Name("/Tx")})])}
+            )
+        )
+        sig_parent = pdf.make_indirect(
+            pikepdf.Dictionary(
+                {"/Kids": pikepdf.Array([pikepdf.Dictionary({"/FT": pikepdf.Name("/Sig")})])}
+            )
+        )
+
+        assert pdf_module._field_has_signature(text_parent, None) is False
+        assert pdf_module._field_has_signature(sig_parent, None) is True
+
+    def test_has_signature_restrictions_detection(self):
+        no_restrictions = pikepdf.new()
+        assert pdf_module._has_signature_restrictions(no_restrictions) is False
+
+        perms_only = pikepdf.new()
+        perms_only.Root["/Perms"] = pikepdf.Dictionary()
+        assert pdf_module._has_signature_restrictions(perms_only) is True
+
+        legal_only = pikepdf.new()
+        legal_only.Root["/Legal"] = pikepdf.Dictionary()
+        assert pdf_module._has_signature_restrictions(legal_only) is True
+
+        empty_form = pikepdf.new()
+        empty_form.Root["/AcroForm"] = pikepdf.Dictionary()
+        assert pdf_module._has_signature_restrictions(empty_form) is False
+
+        text_form = pikepdf.new()
+        text_form.Root["/AcroForm"] = pikepdf.Dictionary(
+            {
+                "/Fields": pikepdf.Array(
+                    [pikepdf.Dictionary({"/FT": pikepdf.Name("/Tx")})]
+                )
+            }
+        )
+        assert pdf_module._has_signature_restrictions(text_form) is False
+
+        sig_form = pikepdf.new()
+        sig_form.Root["/AcroForm"] = pikepdf.Dictionary(
+            {
+                "/Fields": pikepdf.Array(
+                    [pikepdf.Dictionary({"/FT": pikepdf.Name("/Sig")})]
+                )
+            }
+        )
+        assert pdf_module._has_signature_restrictions(sig_form) is True

@@ -55,11 +55,15 @@ deliberately independent of Tkinter so they are testable headless and reusable:
 - `pdf.py` — pure processing core. `unlock_file(source, destination=None)` opens
   read-only with an empty password, returns `STATUS_CLEAN` for unencrypted files,
   `STATUS_LOCKED` when a user password is required to open, and `STATUS_UNLOCKED`
-  with the written path for owner-password-only PDFs. It saves with
-  `encryption=False` to a temp file in the destination folder, reopens the result
-  to confirm it is unencrypted, and moves it into place with `os.replace`; temp
-  files are removed on any failure. `PdfError` reports corrupt, unsupported, or
-  unwritable inputs. Never asks for, guesses, cracks, logs, or stores passwords.
+  with the written path for owner-password-only PDFs. Before saving it strips
+  residual digital-signature restrictions that survive decryption (catalog
+  `/Perms` and `/Legal`, signature fields from `/AcroForm`, their page widget
+  annotations, and `/SigFlags`), preserving non-signature form fields. It saves
+  with `encryption=False` to a temp file in the destination folder, reopens the
+  result to confirm it is unencrypted and unrestricted, and moves it into place
+  with `os.replace`; temp files are removed on any failure. `PdfError` reports
+  corrupt, unsupported, or unwritable inputs. Never asks for, guesses, cracks,
+  logs, or stores passwords.
 - `update_checker.py` — optional check of the latest GitHub release, numeric version
   comparison, and per-OS release-asset selection. Tk-free; touches the network
   only when `check_for_update()` is called.
@@ -92,8 +96,13 @@ deliberately independent of Tkinter so they are testable headless and reusable:
   empty password. Owner-password-only files unlock automatically; files needing a
   user password are reported `STATUS_LOCKED`. No password is requested, logged, or
   written to settings or files.
-- **Output is verified unencrypted** before `os.replace`; a failed verification or
-  write removes the temp file and raises `PdfError`.
+- **Output is verified unencrypted and free of signature restrictions** before
+  `os.replace`; a failed verification or write removes the temp file and raises
+  `PdfError`.
+- **Residual signature certification is stripped on unlock.** Encrypted PDFs
+  carrying DocMDP/`/Perms` restrictions are decrypted and stripped of signature
+  fields/widgets so the result is editable; non-signature form fields and page
+  content are preserved. Clean (unencrypted) inputs are still never rewritten.
 - **Unencrypted inputs produce no copy** and status `STATUS_CLEAN`.
 - **User-password inputs produce no copy** and status `STATUS_LOCKED`.
 - **Worker threads never touch Tk.** Batch processing and update checks run in

@@ -13,7 +13,7 @@ class AppConfig:
     """Application configuration shared by the UI and the processing core."""
 
     name: str = "PDF Unlocker"
-    version: str = "0.1.1"
+    version: str = "0.1.2"
     settings_dir_name: str = APP_DIR_NAME
     supported_languages: Tuple[str, ...] = SUPPORTED_LANGUAGES
     default_check_updates: bool = True
