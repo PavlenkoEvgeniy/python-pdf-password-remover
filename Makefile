@@ -6,7 +6,7 @@ help:
 	@echo "  make install-dev  - Install in development mode with test dependencies"
 	@echo "  make run          - Run the application from source"
 	@echo "  make icon         - Regenerate icon assets"
-	@echo "  make pyinstaller  - Build a standalone executable"
+	@echo "  make pyinstaller  - Build a standalone application directory"
 	@echo "  make clean        - Clean build artifacts"
 
 test:
@@ -27,7 +27,7 @@ pyinstaller:
 		MINGW*|MSYS*|CYGWIN*) icon=assets/icon.ico ;; \
 		*) icon=assets/icon.png ;; \
 	esac; \
-	PYTHONPATH=src pyinstaller --onefile --windowed \
+	PYTHONPATH=src pyinstaller --onedir --windowed \
 		--icon=$$icon \
 		--collect-data=pdf_unlocker \
 		--collect-all=pikepdf \

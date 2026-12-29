@@ -38,7 +38,7 @@ Build:
 
 ```bash
 make icon            # regenerate assets/icon.{png,ico,icns}, bundled icon, packaging icon
-make pyinstaller     # one-file local build
+make pyinstaller     # onedir local build
 ```
 
 CI (`.github/workflows/build.yml`) runs tests on Ubuntu, Windows, and macOS with
@@ -132,6 +132,15 @@ deliberately independent of Tkinter so they are testable headless and reusable:
 - Windows 10/11 installer is Inno Setup `packaging/windows/pdf-unlocker.iss` with
   Python 3.14 x64 (`MinVersion=10.0`), producing
   `PdfUnlocker-<version>-windows-setup.exe`.
+- Windows builds use PyInstaller `--onedir` and the installer packages the whole
+  `dist/PdfUnlocker` folder, so the app never extracts itself to `%TEMP%`
+  (which Windows 11 Smart App Control / WDAC can block).
+- CI installs Inno Setup 6.7.4 directly from the official GitHub release (Chocolatey
+  still ships 6.7.1, whose RedirectionGuard mitigation is inherited by `[Run]
+  postinstall` children and can break Windows 11 installs). The `.iss` script sets
+  `RedirectionGuard=no` under `#if Ver >= EncodeVer(6, 7, 0)` so Setup and the
+  launched app can traverse user-created junctions (OneDrive Desktop, redirected
+  `TEMP`, folder redirection).
 - macOS installer is `PdfUnlocker-<version>-macos.dmg` containing `PDF Unlocker.app`
   and an `/Applications` symlink.
 - Release assets are installers only; do not upload raw PyInstaller binaries or `.app`

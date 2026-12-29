@@ -8,7 +8,7 @@ A desktop utility that removes passwords from PDF files in bulk — without aski
 for or knowing the password. Give it an encrypted PDF and get an unencrypted copy
 of the same document. Built with Python and Tkinter.
 
-Version **0.1.0**
+Version **0.1.1**
 
 ## ✨ Features
 
@@ -86,9 +86,11 @@ Installers are published with every release:
 | Windows 10/11 | `PdfUnlocker-<version>-windows-setup.exe` | Run the installer |
 | macOS | `PdfUnlocker-<version>-macos.dmg` | Open the disk image and copy the app to Applications |
 
-Installers are unsigned, so Windows SmartScreen and macOS Gatekeeper may show a
-warning on first launch. The Linux packages install `/usr/bin/pdf-unlocker`, a
-desktop entry, and the application icon.
+Installers are unsigned, so Windows SmartScreen, Smart App Control, and macOS
+Gatekeeper may warn or block them. Smart App Control has to be turned off
+temporarily in Windows Security to run an unsigned installer; on macOS,
+right-click the app and choose **Open** the first time. The Linux packages
+install `/usr/bin/pdf-unlocker`, a desktop entry, and the application icon.
 
 ## 🚀 Run From Source
 
@@ -126,7 +128,7 @@ run them under `xvfb-run -a`.
 
 ```bash
 make icon            # regenerate assets/icon.{png,ico,icns}, bundled icon, packaging icon
-make pyinstaller     # one-file local build
+make pyinstaller     # onedir local build
 ```
 
 CI (`.github/workflows/build.yml`) runs tests on Ubuntu, Windows, and macOS with

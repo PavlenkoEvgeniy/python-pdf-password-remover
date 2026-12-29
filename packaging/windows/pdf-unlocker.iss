@@ -1,7 +1,7 @@
 ; Inno Setup script for the PDF Unlocker Windows installer.
 ; Build with:
-;   ISCC.exe /DMyAppVersion=0.1.0 /DRepoRoot=<repo> \
-;       /DSourceExe=<repo>\dist\PdfUnlocker-windows.exe \
+;   ISCC.exe /DMyAppVersion=0.1.1 /DRepoRoot=<repo> \
+;       /DSourceDir=<repo>\dist\PdfUnlocker \
 ;       /DOutputDir=<repo>\dist\installers packaging\windows\pdf-unlocker.iss
 
 #define MyAppName "PDF Unlocker"
@@ -14,8 +14,8 @@
 #ifndef RepoRoot
   #define RepoRoot "."
 #endif
-#ifndef SourceExe
-  #define SourceExe "dist\PdfUnlocker-windows.exe"
+#ifndef SourceDir
+  #define SourceDir "dist\PdfUnlocker"
 #endif
 #ifndef OutputDir
   #define OutputDir "dist\installers"
@@ -46,6 +46,15 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 VersionInfoVersion={#MyAppVersion}.0
+; RedirectionGuard (Inno Setup 6.7+) blocks Setup from traversing NTFS
+; junctions/symlinks created by non-elevated processes. On Windows 11 that
+; breaks installations when TEMP or the installer path is redirected (OneDrive
+; Desktop, folder redirection), and 6.7.0-6.7.3 leak the mitigation into
+; child processes launched by [Run] postinstall. Keep Setup and the launched
+; app compatible with redirected paths.
+#if Ver >= EncodeVer(6, 7, 0)
+RedirectionGuard=no
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -54,7 +63,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"; Flags: unchecked
 
 [Files]
-Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "PdfUnlocker.exe"; Flags: ignoreversion
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#RepoRoot}\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#RepoRoot}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 
