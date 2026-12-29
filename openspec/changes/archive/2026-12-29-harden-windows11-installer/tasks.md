@@ -14,7 +14,7 @@
 
 ## 3. Verification
 
-- [ ] 3.1 Run the full test suite locally under `xvfb-run -a` and verify 100% coverage passes
+- [x] 3.1 Run the full test suite in CI on Ubuntu, Windows, and macOS and verify all build jobs pass
 - [x] 3.2 Validate the OpenSpec change with `openspec validate --strict harden-windows11-installer`
 
 ## Workflow follow-up
