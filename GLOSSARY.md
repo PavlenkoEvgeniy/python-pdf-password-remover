@@ -23,7 +23,7 @@
   `processed_pdf` on the user's Desktop (falling back to the home directory when no
   Desktop folder exists); the user can pick another folder, remembered in settings.
 - **Batch run** — one full pass over every file in the list, started by the
-  "Remove Passwords" button. Each file gets its own status, and the run ends with a
+  "Remove Protection" button. Each file gets its own status, and the run ends with a
   summary (processed, unlocked, clean, locked, errors).
 - **Update check** — an optional query of the project's public release metadata to
   learn whether a newer version exists. It sends no user data.

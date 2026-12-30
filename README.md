@@ -8,7 +8,7 @@ A desktop utility that removes passwords from PDF files in bulk — without aski
 for or knowing the password. Give it an encrypted PDF and get an unencrypted copy
 of the same document. Built with Python and Tkinter.
 
-Version **0.1.2**
+Version **0.2.0**
 
 ## ✨ Features
 
@@ -37,7 +37,7 @@ Version **0.1.2**
   `python-word-docx-protection-removal` project
 - 🎨 **Custom icon** — one icon for the window, the About dialog, and installers
 - 📦 **Installers** for Linux (`.deb`, `.rpm`), Windows 10/11 (`windows-setup.exe`),
-  and macOS (`.dmg`)
+  Windows 7 SP1 / 8 / 8.1 64-bit (`windows7-setup.exe`), and macOS (`.dmg`)
 
 ## 🖼️ How It Works
 
@@ -95,8 +95,16 @@ Installers are published with every release:
 |----------|-----------|---------|
 | Debian / Ubuntu | `PdfUnlocker-<version>-linux-amd64.deb` | `sudo apt install ./<file>.deb` |
 | Fedora / RHEL / openSUSE | `PdfUnlocker-<version>-linux-x86_64.rpm` | `sudo dnf install ./<file>.rpm` |
-| Windows 10/11 | `PdfUnlocker-<version>-windows-setup.exe` | Run the installer |
+| Windows 10/11 (64-bit) | `PdfUnlocker-<version>-windows-setup.exe` | Run the installer |
+| Windows 7 SP1 / 8 / 8.1 (64-bit) | `PdfUnlocker-<version>-windows7-setup.exe` | Run the installer |
 | macOS | `PdfUnlocker-<version>-macos.dmg` | Open the disk image and copy the app to Applications |
+
+The Windows 10/11 installer refuses to run on Windows 7/8; use the `windows7`
+installer there. The legacy installer is 64-bit because the PDF library ships no
+32-bit Windows wheels. Windows 7 SP1 also needs update **KB2533623** and the
+**Universal C Runtime** (**KB2999226**), which are present on up-to-date Windows
+installations. The update check offers the installer that matches the running
+Windows version.
 
 Installers are unsigned, so Windows SmartScreen, Smart App Control, and macOS
 Gatekeeper may warn or block them. Smart App Control has to be turned off
@@ -106,8 +114,9 @@ install `/usr/bin/pdf-unlocker`, a desktop entry, and the application icon.
 
 ## 🚀 Run From Source
 
-Requirements: Python 3.9 or newer, Tkinter, and `pikepdf` (installed automatically
-from PyPI).
+Requirements: Python 3.8 or newer, Tkinter, and `pikepdf` (installed automatically
+from PyPI). Python 3.8 selects `pikepdf` 9.0.x and Pillow 10.x; newer Python gets
+the latest compatible releases.
 
 ```bash
 pip install -e ".[dev,dnd]"
@@ -146,9 +155,20 @@ make pyinstaller     # onedir local build
 ```
 
 CI (`.github/workflows/build.yml`) runs tests on Ubuntu, Windows, and macOS with
-Python 3.14 (Linux under `xvfb-run`; macOS with `--no-cov`), builds PyInstaller
-binaries and the platform installers, smoke-tests the frozen Linux binary, and
-publishes a release when a `v*` tag is pushed.
+Python 3.14 (Linux under `xvfb-run`; macOS with `--no-cov`), plus a legacy Windows
+job on Python 3.8.10 (64-bit) that tests the suite and builds the Windows 7/8
+installer with PyInstaller 5.13.1. The build jobs produce the PyInstaller binaries
+and platform installers, smoke-test the frozen Linux binary, and a `v*` tag
+publishes a release.
+
+| Platform | Packaging |
+|----------|-----------|
+| Linux | `packaging/linux/build_packages.sh` builds `.deb` and `.rpm` |
+| Windows 10/11 (64-bit) | Python 3.14 + `packaging/windows/pdf-unlocker.iss` builds `windows-setup.exe` |
+| Windows 7 SP1 / 8 / 8.1 (64-bit) | Python 3.8.10 x64 + `pikepdf` 9.0.0 + PyInstaller 5.13.1 + `packaging/windows/pdf-unlocker-legacy.iss` builds `windows7-setup.exe` |
+| macOS | `hdiutil` wraps `PDF Unlocker.app` into a `.dmg` |
+
+Source code must remain Python 3.8 compatible (`requires-python = ">=3.8"`).
 
 ## 📄 License
 

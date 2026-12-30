@@ -62,8 +62,10 @@ An unencrypted PDF returns `STATUS_CLEAN` with no copy.
   protected; the program does not crack them.
 - `pikepdf` ships binary wheels; PyInstaller must bundle its shared libraries
   (`--collect-all=pikepdf`) on all platforms.
-- A Python 3.8 / Windows 7 legacy build is not possible (pikepdf requires newer
-  Python); the project targets Python 3.9+ and Windows 10/11.
+- A 64-bit Python 3.8 / Windows 7 SP1 legacy build is possible with `pikepdf`
+  9.0.0 and PyInstaller 5.13.1; the project targets Python 3.8+ and ships a legacy
+  `windows7-setup.exe` for 64-bit Windows 7 SP1 / 8 / 8.1. A 32-bit legacy build is
+  not possible because `pikepdf` publishes no `win32` wheels.
 - Corrupted or unsupported encryptions surface as per-file errors; the batch
   continues.
 - No runtime dependency on external CLI tools; the GUI and tests run the same

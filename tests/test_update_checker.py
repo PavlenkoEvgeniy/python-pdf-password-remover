@@ -169,6 +169,125 @@ class TestPickDownloadUrl:
             assert url == RELEASES_PAGE
 
 
+class TestWindowsInstallerSelection:
+    ASSETS = [
+        {
+            "name": "PdfUnlocker-9.0.0-windows-setup.exe",
+            "browser_download_url": "https://example.com/windows-setup.exe",
+        },
+        {
+            "name": "PdfUnlocker-9.0.0-windows7-setup.exe",
+            "browser_download_url": "https://example.com/windows7-setup.exe",
+        },
+    ]
+
+    def test_legacy_windows_versions_pick_windows7_installer(self):
+        for version in ((6, 1), (6, 2), (6, 3)):
+            assert (
+                pick_download_url(self.ASSETS, "win32", windows_version=version)
+                == "https://example.com/windows7-setup.exe"
+            )
+
+    def test_modern_windows_versions_pick_windows_installer(self):
+        for version in ((10, 0), (10, 1)):
+            assert (
+                pick_download_url(self.ASSETS, "win32", windows_version=version)
+                == "https://example.com/windows-setup.exe"
+            )
+
+    def test_missing_legacy_asset_falls_back_to_release_page(self):
+        modern_only = [self.ASSETS[0]]
+        assert (
+            pick_download_url(
+                modern_only, "win32", windows_version=(6, 1)
+            )
+            == RELEASES_PAGE
+        )
+
+    def test_missing_modern_asset_falls_back_to_release_page(self):
+        legacy_only = [self.ASSETS[1]]
+        assert (
+            pick_download_url(
+                legacy_only, "win32", windows_version=(10, 0)
+            )
+            == RELEASES_PAGE
+        )
+
+    def test_legacy_non_setup_asset_falls_back_to_release_page(self):
+        assets = [
+            {
+                "name": "PdfUnlocker-9.0.0-windows7.zip",
+                "browser_download_url": "https://example.com/windows7.zip",
+            }
+        ]
+        assert (
+            pick_download_url(assets, "win32", windows_version=(6, 1))
+            == RELEASES_PAGE
+        )
+
+    def test_modern_ignores_legacy_asset(self):
+        assets = [
+            {
+                "name": "PdfUnlocker-9.0.0-windows7-setup.exe",
+                "browser_download_url": "https://example.com/windows7-setup.exe",
+            },
+            {
+                "name": "PdfUnlocker-9.0.0-windows-setup.exe",
+                "browser_download_url": "https://example.com/windows-setup.exe",
+            },
+        ]
+        assert (
+            pick_download_url(assets, "win32", windows_version=(10, 0))
+            == "https://example.com/windows-setup.exe"
+        )
+
+    def test_parse_latest_release_accepts_windows_version(self):
+        payload = {
+            "tag_name": "v9.0.0",
+            "html_url": "https://github.com/rel",
+            "assets": self.ASSETS,
+        }
+        info = parse_latest_release(
+            payload,
+            platform="win32",
+            current_version="1.4.0",
+            windows_version=(6, 1),
+        )
+        assert info is not None
+        assert info.download_url == "https://example.com/windows7-setup.exe"
+
+
+class TestWindowsVersionDetection:
+    def test_outside_windows(self, monkeypatch):
+        monkeypatch.setattr(update_checker.sys, "platform", "linux")
+        assert update_checker.windows_platform_version() is None
+        assert update_checker.is_legacy_windows() is False
+
+    def test_missing_getwindowsversion(self, monkeypatch):
+        monkeypatch.setattr(update_checker.sys, "platform", "win32")
+        monkeypatch.delattr(update_checker.sys, "getwindowsversion", raising=False)
+        assert update_checker.windows_platform_version() is None
+
+    def test_detects_version_on_windows(self, monkeypatch):
+        class VersionInfo:
+            major = 6
+            minor = 3
+
+        monkeypatch.setattr(update_checker.sys, "platform", "win32")
+        monkeypatch.setattr(
+            update_checker.sys,
+            "getwindowsversion",
+            lambda: VersionInfo(),
+            raising=False,
+        )
+        assert update_checker.windows_platform_version() == (6, 3)
+        assert update_checker.is_legacy_windows() is True
+
+    def test_explicit_version_comparison(self):
+        assert update_checker.is_legacy_windows((6, 1)) is True
+        assert update_checker.is_legacy_windows((10, 0)) is False
+
+
 class TestParseLatestRelease:
     def test_valid_release(self):
         payload = {

@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pdf-unlocker"
-version = "0.1.2"
+version = "0.2.0"
 description = "Remove passwords from PDF files"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.8"
 license = {text = "MIT"}
 authors = [
     {name = "Pavlenko Evgeniy", email = "pavlenkoevgeniy85@gmail.com"}
@@ -28,6 +28,7 @@ classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -38,14 +39,16 @@ classifiers = [
 ]
 
 dependencies = [
-    "pikepdf>=9.0.0",
+    "pikepdf>=9.0.0,<9.1; python_version < '3.9'",
+    "pikepdf>=9.0.0; python_version >= '3.9'",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
-    "Pillow>=10.0.0",
+    "Pillow>=10.0.0,<11; python_version < '3.9'",
+    "Pillow>=10.0.0; python_version >= '3.9'",
 ]
 dnd = [
     "tkinterdnd2>=0.3.0",
@@ -58,7 +61,7 @@ pdf-unlocker = "pdf_unlocker.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-pdf_unlocker = ["icon.png", "locales/*.json"]
+pdf_unlocker = ["icon.png", "unlock.png", "locales/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

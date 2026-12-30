@@ -42,10 +42,14 @@ make pyinstaller     # onedir local build
 ```
 
 CI (`.github/workflows/build.yml`) runs tests on Ubuntu, Windows, and macOS with
-Python 3.14 (Linux under `xvfb-run`; macOS with `--no-cov`), builds PyInstaller
-binaries and platform installers, smoke-tests the frozen Linux binary with
-`--version`, and publishes a release when a `v*` tag is pushed. Source code must
-remain Python 3.9 compatible (`requires-python = ">=3.9"`).
+Python 3.14 (Linux under `xvfb-run`; macOS with `--no-cov`), plus a `windows-legacy`
+job with Python 3.8.10 x64 that tests the suite and builds the Windows 7/8
+installer with PyInstaller 5.13.1. The workflow builds PyInstaller binaries and
+platform installers, smoke-tests the frozen Linux binary with `--version`, and
+publishes a release when a `v*` tag is pushed. Source code must remain Python 3.8
+compatible
+(`requires-python = ">=3.8"`; the legacy Windows build uses Python 3.8.10 x64,
+`pikepdf` 9.0.0, and PyInstaller 5.13.1).
 
 ## Architecture
 
@@ -112,11 +116,19 @@ deliberately independent of Tkinter so they are testable headless and reusable:
   only `https://` URLs are opened in the browser (`browser.open_url`).
 - **No hardcoded user-visible text.** Menus, labels, buttons, statuses, dialogs, and
   file-dialog titles go through `tr()`. Logs and docs stay English.
-- **The icon PNG is loaded by Tk directly.** `src/pdf_unlocker/icon.png` is declared
-  in `[tool.setuptools.package-data]` and bundled with `--collect-data=pdf_unlocker`.
-  Frozen builds read it from `sys._MEIPASS/pdf_unlocker/icon.png`.
+- **Icon PNGs are loaded by Tk directly.** `src/pdf_unlocker/icon.png` and the
+  process-button `src/pdf_unlocker/unlock.png` are declared in
+  `[tool.setuptools.package-data]` and bundled with `--collect-data=pdf_unlocker`.
+  Frozen builds read them from `sys._MEIPASS/pdf_unlocker/`. The process button
+  shows the open-padlock icon before its localized label (`compound="left"`) and
+  falls back to text only if loading fails.
 - **A `PhotoImage` needs a surviving owner.** Assign it to its Label
-  (`label.image = photo`) in the About dialog.
+  (`label.image = photo`) in the About dialog and keep the process-button image on
+  the main window.
+- **Dialogs use `ttk` widgets for theme-matched backgrounds.** The app forces the
+  `clam` ttk theme; classic `tk.Label` inside a `ttk.Frame` shows a contrasting
+  light-gray backing on Windows 11. Use `ttk.Label` for the About logo/title/
+  description and the message-dialog icon.
 - **Version consistency.** `src/pdf_unlocker/__init__.py`, `config.AppConfig.version`,
   `pyproject.toml`, and the README version line carry the same version;
   `tests/test_version.py` enforces it.
@@ -132,7 +144,8 @@ deliberately independent of Tkinter so they are testable headless and reusable:
 
 - Build-time icons: `assets/icon.png` (Linux), `assets/icon.ico` (Windows), and
   `assets/icon.icns` (macOS). The bundled window/About icon is
-  `src/pdf_unlocker/icon.png`; the Linux package icon is
+  `src/pdf_unlocker/icon.png`; the process-button open padlock is
+  `src/pdf_unlocker/unlock.png`; the Linux package icon is
   `packaging/linux/pdf-unlocker.png`. `tools/generate_icon.py` regenerates all of
   them.
 - Linux installers are `.deb` and `.rpm` built by `packaging/linux/build_packages.sh`;
@@ -141,6 +154,13 @@ deliberately independent of Tkinter so they are testable headless and reusable:
 - Windows 10/11 installer is Inno Setup `packaging/windows/pdf-unlocker.iss` with
   Python 3.14 x64 (`MinVersion=10.0`), producing
   `PdfUnlocker-<version>-windows-setup.exe`.
+- Legacy Windows 7 SP1 / 8 / 8.1 installer is Inno Setup
+  `packaging/windows/pdf-unlocker-legacy.iss` with `MinVersion=6.1sp1` and
+  `x64compatible` (`ArchitecturesAllowed`/`ArchitecturesInstallIn64BitMode`),
+  producing `PdfUnlocker-<version>-windows7-setup.exe`. It is a 64-bit build with
+  Python 3.8.10 x64, `pikepdf` 9.0.0 (`pikepdf>=9.0.0,<9.1` marker on Python <3.9;
+  no `win32` wheels exist), and PyInstaller 5.13.1. Windows 7 SP1 also needs
+  KB2533623 and the Universal C Runtime KB2999226.
 - Windows builds use PyInstaller `--onedir` and the installer packages the whole
   `dist/PdfUnlocker` folder, so the app never extracts itself to `%TEMP%`
   (which Windows 11 Smart App Control / WDAC can block).
@@ -157,5 +177,6 @@ deliberately independent of Tkinter so they are testable headless and reusable:
 - Installers are unsigned; README states the SmartScreen/Gatekeeper warnings.
 - The update checker picks the installer for the running system: Linux `.deb` or
   `.rpm` via `/etc/os-release` (falling back to available tools), Windows
-  `windows-setup.exe`, macOS `.dmg`/`.pkg`, and the release page when no matching
-  asset exists.
+  `windows7-setup.exe` on Windows 7/8/8.1 (`sys.getwindowsversion()` major < 10)
+  and `windows-setup.exe` on Windows 10/11, macOS `.dmg`/`.pkg`, and the release
+  page when no matching asset exists.

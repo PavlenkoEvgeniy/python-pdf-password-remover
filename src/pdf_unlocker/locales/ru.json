@@ -13,7 +13,7 @@
   "toolbar.add_folder": "Добавить папку…",
   "toolbar.remove": "Убрать выбранные",
   "toolbar.clear": "Очистить",
-  "toolbar.process": "Убрать пароли",
+  "toolbar.process": "Убрать защиту",
   "column.file": "Файл",
   "column.status": "Статус",
   "column.details": "Подробности",

@@ -2,7 +2,8 @@
 # Drag & drop is an optional runtime dependency.
 
 # Runtime dependency
-pikepdf>=9.0.0
+pikepdf>=9.0.0,<9.1; python_version < "3.9"
+pikepdf>=9.0.0; python_version >= "3.9"
 
 # Optional runtime dependency
 tkinterdnd2>=0.3.0
@@ -10,4 +11,5 @@ tkinterdnd2>=0.3.0
 # Development dependencies
 pytest>=7.0.0
 pytest-cov>=4.0.0
-Pillow>=10.0.0
+Pillow>=10.0.0,<11; python_version < "3.9"
+Pillow>=10.0.0; python_version >= "3.9"
