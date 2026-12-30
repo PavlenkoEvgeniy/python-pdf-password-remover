@@ -25,4 +25,4 @@
 ## 4. Verification and release
 
 - [x] 4.1 Run the full test suite with 100% coverage under `DISPLAY`/xvfb and `openspec validate --strict support-win7-and-ui-fixes`
-- [ ] 4.2 Commit and push the branch, merge to `main`, tag `v0.2.0`, and monitor CI/release; archive the OpenSpec change and update the task journal
+- [x] 4.2 Commit and push the branch, merge to `main`, tag `v0.2.0`, and monitor CI/release; archive the OpenSpec change and update the task journal
