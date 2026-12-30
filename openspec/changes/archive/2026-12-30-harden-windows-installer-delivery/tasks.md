@@ -14,4 +14,4 @@
 ## 3. Version and release
 
 - [x] 3.1 Bump version to 0.2.1 in `pyproject.toml`, `src/pdf_unlocker/__init__.py`, `src/pdf_unlocker/config.py`, and `README.md`
-- [ ] 3.2 Run tests with 100% coverage, `openspec validate --strict`, push branch, verify CI, merge to `main`, tag `v0.2.1`, monitor release, archive the OpenSpec change, and update the task journal
+- [x] 3.2 Run tests with 100% coverage, `openspec validate --strict`, push branch, verify CI, merge to `main`, tag `v0.2.1`, monitor release, archive the OpenSpec change, and update the task journal

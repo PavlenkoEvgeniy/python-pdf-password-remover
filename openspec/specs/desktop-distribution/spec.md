@@ -11,7 +11,10 @@ in CI on all three platforms, and publishes release assets on version tags.
 The project SHALL produce installers: `.deb` and `.rpm` on Linux, an Inno Setup
 `windows-setup.exe` for Windows 10/11 (64-bit), an Inno Setup
 `windows7-setup.exe` for 64-bit Windows 7 SP1 / 8 / 8.1, and a `.dmg` on macOS,
-each installing the application with its bundled icon and dependencies.
+each installing the application with its bundled icon and dependencies. Modern
+Python 3.14 frozen payloads SHALL NOT bundle the optional Pillow and lxml
+modules that `pikepdf` 10 only imports lazily; the legacy `pikepdf` 9 payload
+keeps them.
 
 #### Scenario: Linux package installs the command
 - **WHEN** the Linux package is installed
@@ -33,10 +36,16 @@ each installing the application with its bundled icon and dependencies.
 - **WHEN** the legacy Windows installer is run on 64-bit Windows 7 SP1, 8, or 8.1
 - **THEN** it installs the application, and the modern `windows-setup.exe` refuses to run on those versions
 
+#### Scenario: Modern frozen payload excludes optional modules
+- **WHEN** a modern Python 3.14 frozen Linux, Windows, or macOS payload is built
+- **THEN** it contains no Pillow or lxml modules and the installed application still starts and unlocks PDFs
+
 ### Requirement: Cross-platform CI
 CI SHALL run the test suite on Ubuntu, Windows, and macOS and SHALL build the
 platform installers. A dedicated legacy Windows job SHALL test the project on
-Python 3.8.10 (64-bit) and build the legacy installer.
+Python 3.8.10 (64-bit) and build the legacy installer. CI SHALL smoke-test both
+Windows installers by installing, launching the installed application, and
+uninstalling them.
 
 #### Scenario: Tests gate the build
 - **WHEN** a change is pushed or a pull request is opened
@@ -46,14 +55,23 @@ Python 3.8.10 (64-bit) and build the legacy installer.
 - **WHEN** the Windows legacy job runs
 - **THEN** it runs the suite on Python 3.8.10 x64 and builds `PdfUnlocker-<version>-windows7-setup.exe`
 
+#### Scenario: Windows installers are smoke-tested
+- **WHEN** a Windows installer is built in CI
+- **THEN** CI installs it, verifies the executable and bundled icons, runs the installed application, and uninstalls it without errors
+
 ### Requirement: Release on version tag
 Pushing a tag `v*` SHALL publish a GitHub release with the built installers for all
-platforms, including both the modern and legacy Windows installers, and SHALL
-include no raw build internals.
+platforms, including both the modern and legacy Windows installers, plus a
+`SHA256SUMS.txt` file covering every installer, and SHALL include no raw build
+internals.
 
 #### Scenario: Tag creates release
 - **WHEN** a `v*` tag is pushed
-- **THEN** a public release is created with the installers attached, including `windows-setup.exe` and `windows7-setup.exe`
+- **THEN** a public release is created with the installers attached, including `windows-setup.exe`, `windows7-setup.exe`, and `SHA256SUMS.txt`
+
+#### Scenario: Checksum matches downloadable installer
+- **WHEN** a user verifies a downloaded installer against `SHA256SUMS.txt`
+- **THEN** the file hash matches the corresponding release asset
 
 ### Requirement: Installers are unsigned
 Documentation SHALL state that installers are unsigned and may trigger SmartScreen,
