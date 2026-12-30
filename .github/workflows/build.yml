@@ -175,7 +175,16 @@ jobs:
         shell: pwsh
         run: |
           $dir = Join-Path $env:RUNNER_TEMP "Тест Установка"
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $profileDir = Join-Path $env:RUNNER_TEMP "Профиль"
+          $tempDir = Join-Path $profileDir "Temp"
+          $appDataDir = Join-Path $profileDir "AppData\Roaming"
+          $localAppDataDir = Join-Path $profileDir "AppData\Local"
+          New-Item -ItemType Directory -Force -Path $dir,$tempDir,$appDataDir,$localAppDataDir | Out-Null
+          $env:TEMP = $tempDir
+          $env:TMP = $tempDir
+          $env:APPDATA = $appDataDir
+          $env:LOCALAPPDATA = $localAppDataDir
+          $env:USERPROFILE = $profileDir
           $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
           Copy-Item $installer (Join-Path $dir "PdfUnlocker-setup.exe")
           $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerCyrillic.log"
@@ -189,7 +198,7 @@ jobs:
           $app = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 5
           Write-Host "Process alive: $(-not $app.HasExited)"
-          $appLog = Join-Path $env:APPDATA "pdf-unlocker\app.log"
+          $appLog = Join-Path $appDataDir "pdf-unlocker\app.log"
           if (Test-Path $appLog) { Get-Content $appLog -Tail 20 }
           $tempExtracted = Get-ChildItem $env:TEMP -Filter "_MEI*" -ErrorAction SilentlyContinue
           Write-Host "Temp _MEI dirs: $($tempExtracted.Count)"
