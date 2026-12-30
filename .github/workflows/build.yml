@@ -224,6 +224,53 @@ jobs:
           Write-Host "Upgrade uninstall exit code: $($u.ExitCode)"
           if ($u.ExitCode -ne 0) { throw "Upgrade uninstall failed with exit code $($u.ExitCode)" }
 
+      - name: Smoke test Windows installer with junction paths and inherited RedirectionGuard
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $real = Join-Path $env:RUNNER_TEMP "PdfReal"
+          $link = Join-Path $env:RUNNER_TEMP "PdfLink"
+          New-Item -ItemType Directory -Force -Path $real | Out-Null
+          cmd /c mklink /J "$link" "$real" | Out-Null
+          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
+          Copy-Item $installer (Join-Path $link "PdfUnlocker-setup.exe")
+          $oldTemp = $env:TEMP
+          $env:TEMP = $link
+          $target = Join-Path $link "installed"
+          $p = Start-Process -FilePath (Join-Path $link "PdfUnlocker-setup.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target" -Wait -PassThru
+          $env:TEMP = $oldTemp
+          Write-Host "Junction setup exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { throw "Junction installer failed with exit code $($p.ExitCode)" }
+          $exe = Join-Path $target "PdfUnlocker.exe"
+          $wrapper = @'
+          using System;
+          using System.Diagnostics;
+          using System.Runtime.InteropServices;
+          public class RGLauncher {
+            [StructLayout(LayoutKind.Sequential)] struct P { public uint Flags; }
+            [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetProcessMitigationPolicy(int policy, ref P buf, int len);
+            public static string Run(string exe) {
+              var p = new P { Flags = 1 };
+              bool ok = SetProcessMitigationPolicy(16, ref p, 4);
+              int err = Marshal.GetLastWin32Error();
+              string res = "SetProcessMitigationPolicy=" + ok + " err=" + err;
+              using (var proc = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })) {
+                bool exited = proc.WaitForExit(5000);
+                if (exited) res += " exited code=" + proc.ExitCode;
+                else { res += " alive"; proc.Kill(); }
+              }
+              return res;
+            }
+          }
+          '@
+          Add-Type -TypeDefinition $wrapper
+          $result = [RGLauncher]::Run($exe)
+          Write-Host $result
+          if ($result -notmatch " alive") { throw "App failed with inherited RedirectionGuard: $result" }
+          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Write-Host "Junction uninstall exit code: $($u.ExitCode)"
+          if ($u.ExitCode -ne 0) { throw "Junction uninstall failed with exit code $($u.ExitCode)" }
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
