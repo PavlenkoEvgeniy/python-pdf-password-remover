@@ -297,6 +297,31 @@ jobs:
           Write-Host "Running-app uninstall exit code: $($u.ExitCode)"
           if ($u.ExitCode -ne 0) { throw "Running-app uninstall failed: $($u.ExitCode)" }
 
+      - name: Smoke test published v0.2.0 release installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ReleasedInstaller"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $exe = Join-Path $dir "PdfUnlocker-0.2.0-windows-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.2.0/PdfUnlocker-0.2.0-windows-setup.exe" -OutFile $exe
+          Write-Host "Downloaded release installer: $((Get-Item $exe).Length) bytes; SHA256: $((Get-FileHash $exe -Algorithm SHA256).Hash)"
+          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerReleased"
+          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerReleased.log"
+          $p = Start-Process -FilePath $exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
+          Write-Host "Released setup exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log -Tail 100 }; throw "Released installer failed: $($p.ExitCode)" }
+          $app = Join-Path $target "PdfUnlocker.exe"
+          $version = Start-Process -FilePath $app -ArgumentList "--version" -Wait -PassThru
+          Write-Host "Released version exit code: $($version.ExitCode)"
+          if ($version.ExitCode -ne 0) { throw "Released executable failed: $($version.ExitCode)" }
+          $proc = Start-Process -FilePath $app -PassThru
+          Start-Sleep -Seconds 5
+          if ($proc.HasExited) { throw "Released app exited early: $($proc.ExitCode)" }
+          Stop-Process -Id $proc.Id -Force
+          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($u.ExitCode -ne 0) { throw "Released uninstall failed: $($u.ExitCode)" }
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
