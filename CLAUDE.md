@@ -172,8 +172,14 @@ deliberately independent of Tkinter so they are testable headless and reusable:
   `TEMP`, folder redirection).
 - macOS installer is `PdfUnlocker-<version>-macos.dmg` containing `PDF Unlocker.app`
   and an `/Applications` symlink.
-- Release assets are installers only; do not upload raw PyInstaller binaries or `.app`
-  internals (`artifacts/**/*` would leak them).
+- PyInstaller builds exclude the dev-only `PIL` and `lxml` modules: `pikepdf`
+  imports them lazily for optional image/XML features the app never calls, so
+  excluding them keeps installers smaller and removes unused native modules.
+- CI smoke-tests both Windows installers on `windows-latest`: silent install to
+  the default directory, `--version`, launching the installed app, and silent
+  uninstall; the modern test also uses a Cyrillic installer/TEMP/APPDATA path.
+- Release assets are installers plus `SHA256SUMS.txt`; do not upload raw
+  PyInstaller binaries or `.app` internals (`artifacts/**/*` would leak them).
 - Installers are unsigned; README states the SmartScreen/Gatekeeper warnings.
 - The update checker picks the installer for the running system: Linux `.deb` or
   `.rpm` via `/etc/os-release` (falling back to available tools), Windows

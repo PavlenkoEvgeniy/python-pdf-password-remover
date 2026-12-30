@@ -31,6 +31,8 @@ pyinstaller:
 		--icon=$$icon \
 		--collect-data=pdf_unlocker \
 		--collect-all=pikepdf \
+		--exclude-module=PIL \
+		--exclude-module=lxml \
 		--hidden-import=tkinterdnd2 \
 		--name PdfUnlocker main.py
 

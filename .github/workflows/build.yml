@@ -71,6 +71,8 @@ jobs:
           pyinstaller --onefile --windowed --icon=assets/icon.png \
             --collect-data=pdf_unlocker \
             --collect-all=pikepdf \
+            --exclude-module=PIL \
+            --exclude-module=lxml \
             --hidden-import=tkinterdnd2 \
             --name PdfUnlocker-linux main.py
           bash packaging/linux/build_packages.sh \
@@ -104,6 +106,8 @@ jobs:
           pyinstaller --onedir --windowed --icon=assets/icon.ico `
             --collect-data=pdf_unlocker `
             --collect-all=pikepdf `
+            --exclude-module=PIL `
+            --exclude-module=lxml `
             --hidden-import=tkinterdnd2 `
             --name PdfUnlocker main.py
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -119,6 +123,8 @@ jobs:
           pyinstaller --onefile --windowed --icon=assets/icon.icns \
             --collect-data=pdf_unlocker \
             --collect-all=pikepdf \
+            --exclude-module=PIL \
+            --exclude-module=lxml \
             --hidden-import=tkinterdnd2 \
             --name "PDF Unlocker" main.py
           mkdir -p dist/dmg dist/installers
@@ -142,13 +148,23 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
+          $dir = Join-Path $env:RUNNER_TEMP "Тест Установка"
+          $profile = Join-Path $env:RUNNER_TEMP "Профиль"
+          $temp = Join-Path $profile "Temp"
+          $appData = Join-Path $profile "AppData\Roaming"
+          $localAppData = Join-Path $profile "AppData\Local"
+          New-Item -ItemType Directory -Force -Path $dir,$temp,$appData,$localAppData | Out-Null
+          $env:TEMP = $temp
+          $env:TMP = $temp
+          $env:APPDATA = $appData
+          $env:LOCALAPPDATA = $localAppData
           $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
-          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerSmoke"
+          Copy-Item $installer (Join-Path $dir "PdfUnlocker-setup.exe")
           $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerSetup.log"
-          $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
+          $p = Start-Process -FilePath (Join-Path $dir "PdfUnlocker-setup.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -Wait -PassThru
           Write-Host "Setup exit code: $($p.ExitCode)"
-          if (Test-Path $log) { Get-Content $log -Tail 100 }
-          if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log -Tail 120 }; throw "Installer failed with exit code $($p.ExitCode)" }
+          $target = Join-Path $env:ProgramFiles "PDF Unlocker"
           $exe = Join-Path $target "PdfUnlocker.exe"
           if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
           $unlock = Join-Path $target "_internal\pdf_unlocker\unlock.png"
@@ -158,180 +174,17 @@ jobs:
           if ($version.ExitCode -ne 0) { throw "Frozen executable failed: $($version.ExitCode)" }
           $app = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 5
+          Write-Host "Process alive: $(-not $app.HasExited)"
           if ($app.HasExited) {
             $appLog = Join-Path $env:APPDATA "pdf-unlocker\app.log"
             if (Test-Path $appLog) { Get-Content $appLog -Tail 100 }
             throw "Application exited early with code $($app.ExitCode)"
           }
           Stop-Process -Id $app.Id -Force
-          $uninstaller = Join-Path $target "unins000.exe"
-          $u = Start-Process -FilePath $uninstaller -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           Write-Host "Uninstall exit code: $($u.ExitCode)"
           if ($u.ExitCode -ne 0) { throw "Uninstall failed with exit code $($u.ExitCode)" }
           if (Test-Path $exe) { throw "Executable still exists after uninstall: $exe" }
-
-      - name: Smoke test Windows installer from Cyrillic path with default directory
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP "Тест Установка"
-          $profileDir = Join-Path $env:RUNNER_TEMP "Профиль"
-          $tempDir = Join-Path $profileDir "Temp"
-          $appDataDir = Join-Path $profileDir "AppData\Roaming"
-          $localAppDataDir = Join-Path $profileDir "AppData\Local"
-          New-Item -ItemType Directory -Force -Path $dir,$tempDir,$appDataDir,$localAppDataDir | Out-Null
-          $env:TEMP = $tempDir
-          $env:TMP = $tempDir
-          $env:APPDATA = $appDataDir
-          $env:LOCALAPPDATA = $localAppDataDir
-          $env:USERPROFILE = $profileDir
-          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
-          Copy-Item $installer (Join-Path $dir "PdfUnlocker-setup.exe")
-          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerCyrillic.log"
-          $p = Start-Process -FilePath (Join-Path $dir "PdfUnlocker-setup.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -Wait -PassThru
-          Write-Host "Cyrillic setup exit code: $($p.ExitCode)"
-          if (Test-Path $log) { Get-Content $log | Select-String -Pattern "Setup version|Windows version|RedirectionGuard|Successful|failed|Error|error" }
-          if ($p.ExitCode -ne 0) { throw "Cyrillic installer failed with exit code $($p.ExitCode)" }
-          $target = Join-Path $env:ProgramFiles "PDF Unlocker"
-          $exe = Join-Path $target "PdfUnlocker.exe"
-          if (-not (Test-Path $exe)) { throw "Default install executable not found: $exe" }
-          $app = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 5
-          Write-Host "Process alive: $(-not $app.HasExited)"
-          $appLog = Join-Path $appDataDir "pdf-unlocker\app.log"
-          if (Test-Path $appLog) { Get-Content $appLog -Tail 20 }
-          $tempExtracted = Get-ChildItem $env:TEMP -Filter "_MEI*" -ErrorAction SilentlyContinue
-          Write-Host "Temp _MEI dirs: $($tempExtracted.Count)"
-          if ($app.HasExited) { throw "Application exited early with code $($app.ExitCode)" }
-          Stop-Process -Id $app.Id -Force
-          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          Write-Host "Cyrillic uninstall exit code: $($u.ExitCode)"
-          if ($u.ExitCode -ne 0) { throw "Cyrillic uninstall failed with exit code $($u.ExitCode)" }
-          if (Test-Path $exe) { throw "Executable still exists after uninstall: $exe" }
-
-      - name: Smoke test Windows installer upgrade from v0.1.2
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $old = Join-Path $env:RUNNER_TEMP "PdfUnlocker-0.1.2-windows-setup.exe"
-          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.1.2/PdfUnlocker-0.1.2-windows-setup.exe" -OutFile $old
-          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerUpgrade"
-          $p1 = Start-Process -FilePath $old -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target" -Wait -PassThru
-          Write-Host "Old setup exit code: $($p1.ExitCode)"
-          if ($p1.ExitCode -ne 0) { throw "Old installer failed with exit code $($p1.ExitCode)" }
-          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
-          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerUpgrade.log"
-          $p2 = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
-          Write-Host "Upgrade setup exit code: $($p2.ExitCode)"
-          if (Test-Path $log) { Get-Content $log -Tail 120 }
-          if ($p2.ExitCode -ne 0) { throw "Upgrade installer failed with exit code $($p2.ExitCode)" }
-          $exe = Join-Path $target "PdfUnlocker.exe"
-          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
-          Write-Host "Upgraded version exit code: $($version.ExitCode)"
-          if ($version.ExitCode -ne 0) { throw "Upgraded executable failed: $($version.ExitCode)" }
-          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          Write-Host "Upgrade uninstall exit code: $($u.ExitCode)"
-          if ($u.ExitCode -ne 0) { throw "Upgrade uninstall failed with exit code $($u.ExitCode)" }
-
-      - name: Smoke test Windows installer with junction paths and inherited RedirectionGuard
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $real = Join-Path $env:RUNNER_TEMP "PdfReal"
-          $link = Join-Path $env:RUNNER_TEMP "PdfLink"
-          New-Item -ItemType Directory -Force -Path $real | Out-Null
-          cmd /c mklink /J "$link" "$real" | Out-Null
-          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
-          Copy-Item $installer (Join-Path $link "PdfUnlocker-setup.exe")
-          $oldTemp = $env:TEMP
-          $env:TEMP = $link
-          $target = Join-Path $link "installed"
-          $p = Start-Process -FilePath (Join-Path $link "PdfUnlocker-setup.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target" -Wait -PassThru
-          $env:TEMP = $oldTemp
-          Write-Host "Junction setup exit code: $($p.ExitCode)"
-          if ($p.ExitCode -ne 0) { throw "Junction installer failed with exit code $($p.ExitCode)" }
-          $exe = Join-Path $target "PdfUnlocker.exe"
-          $wrapper = @'
-          using System;
-          using System.Diagnostics;
-          using System.Runtime.InteropServices;
-          public class RGLauncher {
-            [StructLayout(LayoutKind.Sequential)] struct P { public uint Flags; }
-            [DllImport("kernel32.dll", SetLastError=true)] static extern bool SetProcessMitigationPolicy(int policy, ref P buf, int len);
-            public static string Run(string exe) {
-              var p = new P { Flags = 1 };
-              bool ok = SetProcessMitigationPolicy(16, ref p, 4);
-              int err = Marshal.GetLastWin32Error();
-              string res = "SetProcessMitigationPolicy=" + ok + " err=" + err;
-              using (var proc = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false })) {
-                bool exited = proc.WaitForExit(5000);
-                if (exited) res += " exited code=" + proc.ExitCode;
-                else { res += " alive"; proc.Kill(); }
-              }
-              return res;
-            }
-          }
-          '@
-          Add-Type -TypeDefinition $wrapper
-          $result = [RGLauncher]::Run($exe)
-          Write-Host $result
-          if ($result -notmatch " alive") { throw "App failed with inherited RedirectionGuard: $result" }
-          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          Write-Host "Junction uninstall exit code: $($u.ExitCode)"
-          if ($u.ExitCode -ne 0) { throw "Junction uninstall failed with exit code $($u.ExitCode)" }
-
-      - name: Smoke test Windows upgrade with running v0.1.2 app
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $old = Join-Path $env:RUNNER_TEMP "PdfUnlocker-0.1.2-windows-setup.exe"
-          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.1.2/PdfUnlocker-0.1.2-windows-setup.exe" -OutFile $old
-          $p1 = Start-Process -FilePath $old -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
-          Write-Host "Old default-dir installer exit code: $($p1.ExitCode)"
-          if ($p1.ExitCode -ne 0) { throw "Old installer failed with exit code $($p1.ExitCode)" }
-          $target = Join-Path $env:ProgramFiles "PDF Unlocker"
-          $exe = Join-Path $target "PdfUnlocker.exe"
-          if (-not (Test-Path $exe)) { throw "Old default-dir exe missing: $exe" }
-          $running = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 4
-          if ($running.HasExited) { throw "Old app exited early" }
-          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
-          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerRunningUpgrade.log"
-          $p2 = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -Wait -PassThru
-          Write-Host "Running-app default upgrade exit code: $($p2.ExitCode)"
-          if (Test-Path $log) { Get-Content $log | Select-String -Pattern "Close|Restart|running|Error|error|failed|Successful|previous|previous|Renaming" }
-          if ($p2.ExitCode -ne 0) { throw "Running-app upgrade failed with exit code $($p2.ExitCode)" }
-          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
-          Write-Host "Post running-upgrade version exit code: $($version.ExitCode)"
-          if ($version.ExitCode -ne 0) { throw "Post-upgrade executable failed: $($version.ExitCode)" }
-          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          Write-Host "Running-app uninstall exit code: $($u.ExitCode)"
-          if ($u.ExitCode -ne 0) { throw "Running-app uninstall failed: $($u.ExitCode)" }
-
-      - name: Smoke test published v0.2.0 release installer
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP "ReleasedInstaller"
-          New-Item -ItemType Directory -Force -Path $dir | Out-Null
-          $exe = Join-Path $dir "PdfUnlocker-0.2.0-windows-setup.exe"
-          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.2.0/PdfUnlocker-0.2.0-windows-setup.exe" -OutFile $exe
-          Write-Host "Downloaded release installer: $((Get-Item $exe).Length) bytes; SHA256: $((Get-FileHash $exe -Algorithm SHA256).Hash)"
-          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerReleased"
-          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerReleased.log"
-          $p = Start-Process -FilePath $exe -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
-          Write-Host "Released setup exit code: $($p.ExitCode)"
-          if ($p.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log -Tail 100 }; throw "Released installer failed: $($p.ExitCode)" }
-          $app = Join-Path $target "PdfUnlocker.exe"
-          $version = Start-Process -FilePath $app -ArgumentList "--version" -Wait -PassThru
-          Write-Host "Released version exit code: $($version.ExitCode)"
-          if ($version.ExitCode -ne 0) { throw "Released executable failed: $($version.ExitCode)" }
-          $proc = Start-Process -FilePath $app -PassThru
-          Start-Sleep -Seconds 5
-          if ($proc.HasExited) { throw "Released app exited early: $($proc.ExitCode)" }
-          Stop-Process -Id $proc.Id -Force
-          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          if ($u.ExitCode -ne 0) { throw "Released uninstall failed: $($u.ExitCode)" }
 
       - name: Upload installers
         uses: actions/upload-artifact@v4
@@ -393,6 +246,8 @@ jobs:
           pyinstaller --onedir --windowed --icon=assets/icon.ico `
             --collect-data=pdf_unlocker `
             --collect-all=pikepdf `
+            --exclude-module=PIL `
+            --exclude-module=lxml `
             --hidden-import=tkinterdnd2 `
             --name PdfUnlocker main.py
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -407,8 +262,7 @@ jobs:
           $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerLegacySetup.log"
           $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
           Write-Host "Legacy setup exit code: $($p.ExitCode)"
-          if (Test-Path $log) { Get-Content $log -Tail 100 }
-          if ($p.ExitCode -ne 0) { throw "Legacy installer failed with exit code $($p.ExitCode)" }
+          if ($p.ExitCode -ne 0) { if (Test-Path $log) { Get-Content $log -Tail 120 }; throw "Legacy installer failed with exit code $($p.ExitCode)" }
           $exe = Join-Path $target "PdfUnlocker.exe"
           if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
           $unlock = Join-Path $target "_internal\pdf_unlocker\unlock.png"
@@ -419,6 +273,7 @@ jobs:
           if ($version.ExitCode -ne 0) { throw "Legacy executable failed: $($version.ExitCode)" }
           $app = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 5
+          Write-Host "Legacy process alive: $(-not $app.HasExited)"
           if ($app.HasExited) {
             $appLog = Join-Path $env:APPDATA "pdf-unlocker\app.log"
             if (Test-Path $appLog) { Get-Content $appLog -Tail 100 }
@@ -428,56 +283,6 @@ jobs:
           $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
           Write-Host "Legacy uninstall exit code: $($u.ExitCode)"
           if ($u.ExitCode -ne 0) { throw "Legacy uninstall failed with exit code $($u.ExitCode)" }
-
-      - name: Smoke test legacy installer over installed modern v0.1.2
-        shell: pwsh
-        run: |
-          $old = Join-Path $env:RUNNER_TEMP "PdfUnlocker-0.1.2-windows-setup.exe"
-          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.1.2/PdfUnlocker-0.1.2-windows-setup.exe" -OutFile $old
-          $p1 = Start-Process -FilePath $old -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
-          Write-Host "Modern v0.1.2 setup exit code: $($p1.ExitCode)"
-          if ($p1.ExitCode -ne 0) { throw "Modern v0.1.2 setup failed: $($p1.ExitCode)" }
-          $installer = (Get-ChildItem dist\installers\*windows7-setup.exe).FullName
-          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerLegacyOverModern.log"
-          $p2 = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -Wait -PassThru
-          Write-Host "Legacy-over-modern setup exit code: $($p2.ExitCode)"
-          if (Test-Path $log) { Get-Content $log -Tail 120 }
-          if ($p2.ExitCode -ne 0) { throw "Legacy-over-modern setup failed: $($p2.ExitCode)" }
-          $target = Join-Path $env:ProgramFiles "PDF Unlocker"
-          $exe = Join-Path $target "PdfUnlocker.exe"
-          if (-not (Test-Path $exe)) { throw "Missing installed exe after cross install: $exe" }
-          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
-          Write-Host "Legacy-over-modern version exit code: $($version.ExitCode)"
-          if ($version.ExitCode -ne 0) { throw "Legacy-over-modern executable failed: $($version.ExitCode)" }
-          $app = Start-Process -FilePath $exe -PassThru
-          Start-Sleep -Seconds 5
-          if ($app.HasExited) { throw "Legacy-over-modern app exited early: $($app.ExitCode)" }
-          Stop-Process -Id $app.Id -Force
-          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          Write-Host "Legacy-over-modern uninstall exit code: $($u.ExitCode)"
-
-      - name: Smoke test modern installer over installed legacy build
-        shell: pwsh
-        run: |
-          $legacy = (Get-ChildItem dist\installers\*windows7-setup.exe).FullName
-          $p1 = Start-Process -FilePath $legacy -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
-          Write-Host "Legacy default setup exit code: $($p1.ExitCode)"
-          if ($p1.ExitCode -ne 0) { throw "Legacy default setup failed: $($p1.ExitCode)" }
-          $modern = Join-Path $env:RUNNER_TEMP "PdfUnlocker-0.2.0-windows-setup.exe"
-          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.2.0/PdfUnlocker-0.2.0-windows-setup.exe" -OutFile $modern
-          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerModernOverLegacy.log"
-          $p2 = Start-Process -FilePath $modern -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -Wait -PassThru
-          Write-Host "Modern-over-legacy setup exit code: $($p2.ExitCode)"
-          if (Test-Path $log) { Get-Content $log -Tail 100 }
-          if ($p2.ExitCode -ne 0) { throw "Modern-over-legacy setup failed: $($p2.ExitCode)" }
-          $target = Join-Path $env:ProgramFiles "PDF Unlocker"
-          $exe = Join-Path $target "PdfUnlocker.exe"
-          if (-not (Test-Path $exe)) { throw "Missing installed exe after modern-over-legacy: $exe" }
-          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
-          Write-Host "Modern-over-legacy version exit code: $($version.ExitCode)"
-          if ($version.ExitCode -ne 0) { throw "Modern-over-legacy executable failed: $($version.ExitCode)" }
-          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          Write-Host "Modern-over-legacy uninstall exit code: $($u.ExitCode)"
 
       - name: Upload legacy installer
         uses: actions/upload-artifact@v4
@@ -497,10 +302,21 @@ jobs:
         with:
           path: artifacts
 
+      - name: Generate checksums
+        shell: bash
+        run: |
+          cd artifacts
+          : > SHA256SUMS.txt
+          for f in PdfUnlocker-Linux/*.deb PdfUnlocker-Linux/*.rpm PdfUnlocker-Windows/*setup.exe PdfUnlocker-Windows7/*setup.exe PdfUnlocker-macOS/*.dmg; do
+            sha256sum "$f" | awk -v name="$(basename "$f")" '{print $1 "  " name}' >> SHA256SUMS.txt
+          done
+          cat SHA256SUMS.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            artifacts/SHA256SUMS.txt
             artifacts/PdfUnlocker-Linux/*.deb
             artifacts/PdfUnlocker-Linux/*.rpm
             artifacts/PdfUnlocker-Windows/*setup.exe

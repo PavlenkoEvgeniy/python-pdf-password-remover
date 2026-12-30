@@ -8,7 +8,7 @@ A desktop utility that removes passwords from PDF files in bulk — without aski
 for or knowing the password. Give it an encrypted PDF and get an unencrypted copy
 of the same document. Built with Python and Tkinter.
 
-Version **0.2.0**
+Version **0.2.1**
 
 ## ✨ Features
 
@@ -105,6 +105,11 @@ installer there. The legacy installer is 64-bit because the PDF library ships no
 **Universal C Runtime** (**KB2999226**), which are present on up-to-date Windows
 installations. The update check offers the installer that matches the running
 Windows version.
+
+Every release also includes `SHA256SUMS.txt`; verify a download before running
+it (for example `sha256sum -c SHA256SUMS.txt` on Linux/macOS or
+`Get-FileHash <file> -Algorithm SHA256` on Windows). If a download was
+interrupted, delete the partial file and download it again.
 
 Installers are unsigned, so Windows SmartScreen, Smart App Control, and macOS
 Gatekeeper may warn or block them. Smart App Control has to be turned off
