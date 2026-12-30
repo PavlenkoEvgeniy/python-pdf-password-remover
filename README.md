@@ -39,6 +39,12 @@ Version **0.2.1**
 - 📦 **Installers** for Linux (`.deb`, `.rpm`), Windows 10/11 (`windows-setup.exe`),
   Windows 7 SP1 / 8 / 8.1 64-bit (`windows7-setup.exe`), and macOS (`.dmg`)
 
+## 🖼️ Screenshot
+
+<p align="center">
+  <img src="assets/screenshot.png" alt="DOCX Unlocker main window" width="1000">
+</p>
+
 ## 🖼️ How It Works
 
 A PDF can carry an **owner password** that restricts printing, copying, or editing
