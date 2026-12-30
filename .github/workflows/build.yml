@@ -165,6 +165,27 @@ jobs:
           }
           Stop-Process -Id $app.Id -Force
 
+      - name: Smoke test Windows installer upgrade from v0.1.2
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP "PdfUnlocker-0.1.2-windows-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.1.2/PdfUnlocker-0.1.2-windows-setup.exe" -OutFile $old
+          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerUpgrade"
+          $p1 = Start-Process -FilePath $old -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target" -Wait -PassThru
+          Write-Host "Old setup exit code: $($p1.ExitCode)"
+          if ($p1.ExitCode -ne 0) { throw "Old installer failed with exit code $($p1.ExitCode)" }
+          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
+          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerUpgrade.log"
+          $p2 = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
+          Write-Host "Upgrade setup exit code: $($p2.ExitCode)"
+          if (Test-Path $log) { Get-Content $log -Tail 120 }
+          if ($p2.ExitCode -ne 0) { throw "Upgrade installer failed with exit code $($p2.ExitCode)" }
+          $exe = Join-Path $target "PdfUnlocker.exe"
+          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
+          Write-Host "Upgraded version exit code: $($version.ExitCode)"
+          if ($version.ExitCode -ne 0) { throw "Upgraded executable failed: $($version.ExitCode)" }
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
@@ -244,7 +265,8 @@ jobs:
           $exe = Join-Path $target "PdfUnlocker.exe"
           if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
           $unlock = Join-Path $target "_internal\pdf_unlocker\unlock.png"
-          if (-not (Test-Path $unlock)) { throw "Bundled unlock.png not found: $unlock" }
+          if (-not (Test-Path $unlock)) { $unlock = Join-Path $target "pdf_unlocker\unlock.png" }
+          if (-not (Test-Path $unlock)) { throw "Bundled unlock.png not found under $target" }
           $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
           Write-Host "Legacy version exit code: $($version.ExitCode)"
           if ($version.ExitCode -ne 0) { throw "Legacy executable failed: $($version.ExitCode)" }
