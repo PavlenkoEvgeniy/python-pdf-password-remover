@@ -271,6 +271,32 @@ jobs:
           Write-Host "Junction uninstall exit code: $($u.ExitCode)"
           if ($u.ExitCode -ne 0) { throw "Junction uninstall failed with exit code $($u.ExitCode)" }
 
+      - name: Smoke test Windows upgrade with running v0.1.2 app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP "PdfUnlocker-0.1.2-windows-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.1.2/PdfUnlocker-0.1.2-windows-setup.exe" -OutFile $old
+          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerRunningUpgrade"
+          $p1 = Start-Process -FilePath $old -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target" -Wait -PassThru
+          if ($p1.ExitCode -ne 0) { throw "Old installer failed with exit code $($p1.ExitCode)" }
+          $exe = Join-Path $target "PdfUnlocker.exe"
+          $running = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 4
+          if ($running.HasExited) { throw "Old app exited early" }
+          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
+          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerRunningUpgrade.log"
+          $p2 = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
+          Write-Host "Running-app upgrade exit code: $($p2.ExitCode)"
+          if (Test-Path $log) { Get-Content $log | Select-String -Pattern "Close|Restart|running|Error|error|failed|Successful" }
+          if ($p2.ExitCode -ne 0) { throw "Running-app upgrade failed with exit code $($p2.ExitCode)" }
+          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
+          Write-Host "Post running-upgrade version exit code: $($version.ExitCode)"
+          if ($version.ExitCode -ne 0) { throw "Post-upgrade executable failed: $($version.ExitCode)" }
+          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Write-Host "Running-app uninstall exit code: $($u.ExitCode)"
+          if ($u.ExitCode -ne 0) { throw "Running-app uninstall failed: $($u.ExitCode)" }
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
