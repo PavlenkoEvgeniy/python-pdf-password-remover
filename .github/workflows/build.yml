@@ -138,6 +138,33 @@ jobs:
           echo "$output"
           echo "$output" | grep -q "PDF Unlocker ${{ steps.version.outputs.value }}"
 
+      - name: Smoke test Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem dist\installers\*-windows-setup.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerSmoke"
+          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerSetup.log"
+          $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
+          Write-Host "Setup exit code: $($p.ExitCode)"
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
+          if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
+          $exe = Join-Path $target "PdfUnlocker.exe"
+          if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
+          $unlock = Join-Path $target "_internal\pdf_unlocker\unlock.png"
+          if (-not (Test-Path $unlock)) { throw "Bundled unlock.png not found: $unlock" }
+          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
+          Write-Host "Version exit code: $($version.ExitCode)"
+          if ($version.ExitCode -ne 0) { throw "Frozen executable failed: $($version.ExitCode)" }
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 5
+          if ($app.HasExited) {
+            $appLog = Join-Path $env:APPDATA "pdf-unlocker\app.log"
+            if (Test-Path $appLog) { Get-Content $appLog -Tail 100 }
+            throw "Application exited early with code $($app.ExitCode)"
+          }
+          Stop-Process -Id $app.Id -Force
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
@@ -203,6 +230,32 @@ jobs:
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe" }
           & $iscc "/DMyAppVersion=${{ steps.version.outputs.value }}" "/DRepoRoot=$env:GITHUB_WORKSPACE" "/DSourceDir=$env:GITHUB_WORKSPACE\dist\PdfUnlocker" "/DOutputDir=$env:GITHUB_WORKSPACE\dist\installers" "packaging\windows\pdf-unlocker-legacy.iss"
+
+      - name: Smoke test legacy Windows installer
+        shell: pwsh
+        run: |
+          $installer = (Get-ChildItem dist\installers\*windows7-setup.exe).FullName
+          $target = Join-Path $env:RUNNER_TEMP "PdfUnlockerLegacySmoke"
+          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerLegacySetup.log"
+          $p = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/DIR=$target","/LOG=$log" -Wait -PassThru
+          Write-Host "Legacy setup exit code: $($p.ExitCode)"
+          if (Test-Path $log) { Get-Content $log -Tail 100 }
+          if ($p.ExitCode -ne 0) { throw "Legacy installer failed with exit code $($p.ExitCode)" }
+          $exe = Join-Path $target "PdfUnlocker.exe"
+          if (-not (Test-Path $exe)) { throw "Installed executable not found: $exe" }
+          $unlock = Join-Path $target "_internal\pdf_unlocker\unlock.png"
+          if (-not (Test-Path $unlock)) { throw "Bundled unlock.png not found: $unlock" }
+          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
+          Write-Host "Legacy version exit code: $($version.ExitCode)"
+          if ($version.ExitCode -ne 0) { throw "Legacy executable failed: $($version.ExitCode)" }
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 5
+          if ($app.HasExited) {
+            $appLog = Join-Path $env:APPDATA "pdf-unlocker\app.log"
+            if (Test-Path $appLog) { Get-Content $appLog -Tail 100 }
+            throw "Legacy application exited early with code $($app.ExitCode)"
+          }
+          Stop-Process -Id $app.Id -Force
 
       - name: Upload legacy installer
         uses: actions/upload-artifact@v4
