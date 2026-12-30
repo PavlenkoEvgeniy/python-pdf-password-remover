@@ -6,9 +6,10 @@
 The project SHALL produce installers: `.deb` and `.rpm` on Linux, an Inno Setup
 `windows-setup.exe` for Windows 10/11 (64-bit), an Inno Setup
 `windows7-setup.exe` for 64-bit Windows 7 SP1 / 8 / 8.1, and a `.dmg` on macOS,
-each installing the application with its bundled icon and dependencies. Frozen
-payloads SHALL include only modules the running application needs and SHALL NOT
-bundle the dev-only Pillow and lxml modules.
+each installing the application with its bundled icon and dependencies. Modern
+Python 3.14 frozen payloads SHALL NOT bundle the optional Pillow and lxml
+modules that `pikepdf` 10 only imports lazily; the legacy `pikepdf` 9 payload
+keeps them.
 
 #### Scenario: Linux package installs the command
 - **WHEN** the Linux package is installed
@@ -30,8 +31,8 @@ bundle the dev-only Pillow and lxml modules.
 - **WHEN** the legacy Windows installer is run on 64-bit Windows 7 SP1, 8, or 8.1
 - **THEN** it installs the application, and the modern `windows-setup.exe` refuses to run on those versions
 
-#### Scenario: Frozen payload excludes dev-only modules
-- **WHEN** a frozen Linux, Windows, or macOS payload is built
+#### Scenario: Modern frozen payload excludes optional modules
+- **WHEN** a modern Python 3.14 frozen Linux, Windows, or macOS payload is built
 - **THEN** it contains no Pillow or lxml modules and the installed application still starts and unlocks PDFs
 
 ### Requirement: Cross-platform CI

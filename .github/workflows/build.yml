@@ -246,8 +246,6 @@ jobs:
           pyinstaller --onedir --windowed --icon=assets/icon.ico `
             --collect-data=pdf_unlocker `
             --collect-all=pikepdf `
-            --exclude-module=PIL `
-            --exclude-module=lxml `
             --hidden-import=tkinterdnd2 `
             --name PdfUnlocker main.py
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"

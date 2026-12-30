@@ -2,7 +2,7 @@
 
 ## 1. Trim frozen payloads
 
-- [ ] 1.1 Add `--exclude-module=PIL` and `--exclude-module=lxml` to all PyInstaller commands in `.github/workflows/build.yml` and `Makefile`
+- [ ] 1.1 Add `--exclude-module=PIL` and `--exclude-module=lxml` to the modern PyInstaller commands (Linux, Windows 10/11, macOS, `Makefile`); keep them in the legacy `pikepdf` 9 build
 - [ ] 1.2 Verify the unlock pipeline works with PIL and lxml unavailable and run the test suite
 
 ## 2. Windows installer verification and checksums

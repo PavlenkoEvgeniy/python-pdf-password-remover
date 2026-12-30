@@ -172,9 +172,12 @@ deliberately independent of Tkinter so they are testable headless and reusable:
   `TEMP`, folder redirection).
 - macOS installer is `PdfUnlocker-<version>-macos.dmg` containing `PDF Unlocker.app`
   and an `/Applications` symlink.
-- PyInstaller builds exclude the dev-only `PIL` and `lxml` modules: `pikepdf`
-  imports them lazily for optional image/XML features the app never calls, so
-  excluding them keeps installers smaller and removes unused native modules.
+- Modern PyInstaller builds (Python 3.14, `pikepdf` 10.x) exclude the optional
+  `PIL` and `lxml` modules: `pikepdf` 10 imports them only lazily for image/XML
+  features the app never calls, so excluding them keeps installers smaller and
+  removes unused native modules. The legacy Python 3.8 build (`pikepdf` 9.0.0)
+  keeps them because `pikepdf` 9 imports them at module load time; CI smoke tests
+  catch import regressions.
 - CI smoke-tests both Windows installers on `windows-latest`: silent install to
   the default directory, `--version`, launching the installed app, and silent
   uninstall; the modern test also uses a Cyrillic installer/TEMP/APPDATA path.

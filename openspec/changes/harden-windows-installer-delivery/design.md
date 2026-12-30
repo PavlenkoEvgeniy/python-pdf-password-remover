@@ -11,10 +11,11 @@ RedirectionGuard, and modern/legacy cross-installs all succeeded. No installer
 defect could be reproduced, so the change hardens delivery and adds permanent
 CI coverage rather than changing the installer logic.
 
-`pikepdf` imports `PIL` inside image helpers and `lxml` inside XMP helpers; neither
-is imported at module import time or used by the unlock pipeline. PyInstaller
-nevertheless followed the imports because the dev environment installs Pillow
-and pytest pulled in lxml, bundling their native extensions into every installer.
+`pikepdf` 10 imports `PIL` and `lxml` only lazily inside image and XMP helpers;
+neither is imported at module import time or used by the unlock pipeline.
+PyInstaller nevertheless followed the import graph and bundled their native
+extensions into modern payloads. `pikepdf` 9.0.0 on the legacy Python 3.8 build
+imports both at module load time, so the legacy payload keeps them.
 
 ## Goals / Non-Goals
 
@@ -33,14 +34,16 @@ and pytest pulled in lxml, bundling their native extensions into every installer
 
 ## Decisions
 
-### 1. Exclude PIL and lxml from PyInstaller
+### 1. Exclude PIL and lxml from modern PyInstaller builds
 
-Pass `--exclude-module=PIL --exclude-module=lxml` to every PyInstaller invocation
-(workflow and Makefile). The application only opens/saves PDFs through `pikepdf`
-core APIs; a local test with both modules blocked verified that encrypted PDFs
-still unlock and preserve metadata. This removes unused native binaries and
-shrinks the installers, reducing download time and potential antivirus/Smart App
-Control false positives.
+Pass `--exclude-module=PIL --exclude-module=lxml` to the Python 3.14 builds
+(Linux, modern Windows, macOS, Makefile). The application only opens/saves PDFs
+through `pikepdf` core APIs; a local test with both modules blocked verified that
+encrypted PDFs still unlock and preserve metadata. This removes unused native
+binaries and shrinks the modern installers, reducing download time and potential
+antivirus/Smart App Control false positives. The legacy Python 3.8 build must
+keep both modules because `pikepdf` 9.0.0 imports them at module load time; its
+smoke test still verifies install, startup, and uninstall.
 
 ### 2. Smoke-test compiled Windows installers in CI
 
@@ -62,9 +65,10 @@ This addresses slow/flaky connections without changing installer behavior.
 
 ## Risks / Trade-offs
 
-- **Excluding PIL/lxml removes optional pikepdf features** → acceptable: the app
-  has no image extraction or XMP editing features; runtime dependency remains
-  `pikepdf` only.
+- **Excluding PIL/lxml removes optional pikepdf 10 features** → acceptable: the
+  app has no image extraction or XMP editing features; runtime dependency remains
+  `pikepdf` only. CI smoke tests verify the frozen app still imports and starts;
+  the legacy `pikepdf` 9 build keeps both modules.
 - **CI smoke tests start a GUI app on a headless runner** → the existing Tk tests
   already create Tk roots on the same runners; the process is terminated after
   five seconds.

@@ -9,17 +9,19 @@ application, uninstall, upgrade from v0.1.2 (including while the old app is
 running), installing from a Cyrillic directory and profile, NTFS junction paths,
 and installing the modern and legacy installers over each other all succeeded.
 
-The payload still bundled two dev-only native modules, Pillow (`PIL`) and `lxml`,
-only because `pikepdf` imports them lazily for optional image and XML features the
-application never uses. That makes the installer larger and adds unused native
-code that antivirus/Smart App Control can flag and that a slow or interrupted
-download is more likely to corrupt. Releases also had no checksum file, and the
-Windows installers were not exercised by CI after being compiled.
+Modern payloads still bundled two native modules, Pillow (`PIL`) and `lxml`,
+because `pikepdf` 10 keeps them in its import graph for optional image and XML
+features the application never uses. That makes the installer larger and adds
+unused native code that antivirus/Smart App Control can flag and that a slow or
+interrupted download is more likely to corrupt. Releases also had no checksum
+file, and the Windows installers were not exercised by CI after being compiled.
 
 ## What Changes
 
-- Exclude `PIL` and `lxml` from every PyInstaller build (Linux, modern/legacy
-  Windows, macOS, and `make pyinstaller`); runtime behavior is unchanged.
+- Exclude `PIL` and `lxml` from the modern Python 3.14 PyInstaller builds (Linux,
+  Windows 10/11, macOS, and `make pyinstaller`); the legacy Python 3.8 build keeps
+  them because `pikepdf` 9.0.0 imports them at module load time. Runtime behavior
+  is unchanged.
 - Add Windows CI smoke tests that silently install each installer, verify the
   executable and bundled `unlock.png`, run `--version`, start the installed GUI,
   and uninstall it. The modern test uses a Cyrillic installer path, TEMP, and
