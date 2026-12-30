@@ -414,6 +414,9 @@ jobs:
             throw "Legacy application exited early with code $($app.ExitCode)"
           }
           Stop-Process -Id $app.Id -Force
+          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Write-Host "Legacy uninstall exit code: $($u.ExitCode)"
+          if ($u.ExitCode -ne 0) { throw "Legacy uninstall failed with exit code $($u.ExitCode)" }
 
       - name: Smoke test legacy installer over installed modern v0.1.2
         shell: pwsh
