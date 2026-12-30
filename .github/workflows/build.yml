@@ -415,6 +415,33 @@ jobs:
           }
           Stop-Process -Id $app.Id -Force
 
+      - name: Smoke test legacy installer over installed modern v0.1.2
+        shell: pwsh
+        run: |
+          $old = Join-Path $env:RUNNER_TEMP "PdfUnlocker-0.1.2-windows-setup.exe"
+          Invoke-WebRequest -Uri "https://github.com/PavlenkoEvgeniy/python-pdf-password-remover/releases/download/v0.1.2/PdfUnlocker-0.1.2-windows-setup.exe" -OutFile $old
+          $p1 = Start-Process -FilePath $old -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-" -Wait -PassThru
+          Write-Host "Modern v0.1.2 setup exit code: $($p1.ExitCode)"
+          if ($p1.ExitCode -ne 0) { throw "Modern v0.1.2 setup failed: $($p1.ExitCode)" }
+          $installer = (Get-ChildItem dist\installers\*windows7-setup.exe).FullName
+          $log = Join-Path $env:RUNNER_TEMP "PdfUnlockerLegacyOverModern.log"
+          $p2 = Start-Process -FilePath $installer -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/SP-","/LOG=$log" -Wait -PassThru
+          Write-Host "Legacy-over-modern setup exit code: $($p2.ExitCode)"
+          if (Test-Path $log) { Get-Content $log -Tail 120 }
+          if ($p2.ExitCode -ne 0) { throw "Legacy-over-modern setup failed: $($p2.ExitCode)" }
+          $target = Join-Path $env:ProgramFiles "PDF Unlocker"
+          $exe = Join-Path $target "PdfUnlocker.exe"
+          if (-not (Test-Path $exe)) { throw "Missing installed exe after cross install: $exe" }
+          $version = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
+          Write-Host "Legacy-over-modern version exit code: $($version.ExitCode)"
+          if ($version.ExitCode -ne 0) { throw "Legacy-over-modern executable failed: $($version.ExitCode)" }
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 5
+          if ($app.HasExited) { throw "Legacy-over-modern app exited early: $($app.ExitCode)" }
+          Stop-Process -Id $app.Id -Force
+          $u = Start-Process -FilePath (Join-Path $target "unins000.exe") -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Write-Host "Legacy-over-modern uninstall exit code: $($u.ExitCode)"
+
       - name: Upload legacy installer
         uses: actions/upload-artifact@v4
         with:
