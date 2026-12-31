@@ -181,13 +181,11 @@ publishes a release.
 
 Source code must remain Python 3.8 compatible (`requires-python = ">=3.8"`).
 
-## 📄 License
+## ℹ️ About
 
-MIT — see [LICENSE.md](LICENSE.md).
+- **Version:** 0.2.1
+- **License:** MIT
+- **Author:** Pavlenko Evgeniy
+- **Email:** [pavlenkoevgeniy85@gmail.com](mailto:pavlenkoevgeniy85@gmail.com)
 
-Author: Pavlenko Evgeniy — pavlenkoevgeniy85@gmail.com
-
-## 📚 References
-
-- [qpdf — PDF Encryption](https://qpdf.readthedocs.io/en/stable/encryption.html)
-- [qpdf issue #912 — clarification of passwords with PDF encryption](https://github.com/qpdf/qpdf/issues/912)
+Copyright © 2026
